@@ -1,0 +1,98 @@
+# Southern Ocean GEM parameters, read by every step via config.py.
+# Submit with: bash submit.sh <steps>   (see submit.sh)
+
+# --- where and how to run -------------------------------------------------------------------------
+project: jk72                  # NCI project charged for the PBS jobs
+datadir: /g/data/ik11/observations/southern-ocean-gem   # shared data root (raw/, interim/, processed/); null: $SOGEM_DATA, else <repo>/data
+venv: /g/data/jk72/jm6603/checkouts/ocean3_venv   # optional python venv on top of conda/analysis3 (null: none)
+version: v0.1-dev              # product version: folder name in interim/ and processed/
+
+# --- domain ---------------------------------------------------------------------------------------
+lat_max: -30                   # northern limit of all data (degrees north)
+
+# --- step 00: download (copyq, one job per source, internet needed) --------------------------------
+download:
+  sources: [ssh, argo, cchdo, wod, gebco]   # also: meop (needs meop_url)
+  ssh_start: 1993              # first year of SSH (DUACS starts 1993)
+  # existing copies on gadi, used in place instead of downloading (null: download everything)
+  ssh_local: /g/data/av17/access-nri/OM3/CMEMS/SEALEVEL_GLO_PHY_L4_MY_008_047/cmems_obs-sl_glo_phy-ssh_my_allsat-l4-duacs-0.125deg_P1D_202411
+                               # ACCESS-NRI copy of the MY product (release 202411, 1993-2023, global daily files <year>/<month>/dt_global_*.nc); only later dates are downloaded
+  gebco_local: /g/data/av17/access-nri/OM3/GEBCO_2024/GEBCO_2024.nc   # ACCESS-NRI copy of GEBCO 2024 (global); null: download from CEDA
+  wod_start: 1980              # first year of WOD casts
+  end: null                    # last year (null: this year)
+  argo_gdac: aws               # Argo GDAC mirror: aws, ifremer, usgodae
+  argo_bgc: false              # also download BGC synthetic profiles (Sprof)
+  cchdo_bottle: false          # also download CCHDO bottle files
+  wod_instruments: [ctd]       # v0.1: ship CTD only; WOD instrument codes: ctd (ship CTD), apb (seal CTD), gld (glider), pfl (Argo: duplicates GDAC)
+  meop_url: null               # zip URL of the current MEOP-CTD release (https://www.seanoe.org/data/00343/45461/)
+
+# --- step 01: collect profiles (compute node) -------------------------------------------------------
+collect:
+  sources: [cchdo, argo, wod_ctd]   # order = priority when removing duplicates; v0.1 without seals; also: wod_apb, meop
+  grid: [[0, 2000, 2], [2000, 6000, 10]]   # pressure grid (dbar): [start, end, step] segments (2 dbar to 2000, 10 dbar below)
+  p_surf: 20                   # drop profiles whose first good level is deeper (dbar)
+  p_reach: 200                 # drop profiles whose last good level is shallower (dbar); deep selection is done in step 02
+  raw_gap:                     # no interpolation across good samples further apart (dbar); the profile is truncated at the first such gap
+    argo: 100                  # Argo / Deep Argo: raw spacing up to 50-100 dbar at depth
+    meop: 100                  # seal tags: compressed (broken-stick) profiles
+    wod_apb: 100
+    cchdo: 20                  # ship CTD: 1-2 dbar data, gaps are flagged (bad) levels
+    wod_ctd: 20
+  argo_modes: [D, A]           # Argo data modes: D (delayed), A (adjusted real time); *_ADJUSTED values only
+  argo_qc: [1, 2]              # Argo *_ADJUSTED_QC flags accepted per level
+  cchdo_qc: [2, 6]             # WOCE CTD flags accepted per level (2: acceptable, 6: interpolated)
+  dup_km: 2                    # profiles of different sources closer than dup_km and dup_hours are duplicates
+  dup_hours: 3
+  argo_snapshot: '10.17882/42182#139379'   # Argo GDAC monthly snapshot closest to the download (2026-12-09); cite in products
+
+# --- step 02: build the GEM lookup table, step 03: validate (compute node) -------------------------
+gem:
+  p_ref: 1900                  # index reference level (dbar): D(p_top/p_ref)/g; most core Argo profiles reach it
+  index_p_top: 20              # top of the index integral (dbar) of the product
+  index_test: [20, 500]        # index tops compared in step 03 (500: below most winter mixed layers)
+  fit_years: [2000, null]      # profiles used in the fit (first, last year; null: all)
+  year_ref: 2015               # reference year of the trend term (products evaluated at this year by default)
+  method: joint                # joint: mean + harmonics + trend in one fit; residual: harmonics on static residuals
+  trend: true                  # linear trend term (per decade)
+  lon_step: 10                 # spacing of the longitude window centres (degrees)
+  lon_width: 20                # upper GEM (and ADT -> D fit): full width of the cos² longitude window (degrees, half-weight width = lon_width/2)
+  lon_width_deep: 60           # deep (static) GEM: wider windows, data are sparse
+  nseg: 30                     # B-spline segments in D
+  nD: 200                      # D points of the lookup table
+  lam: {mean: 1.0e-4, harmonic: 1.0e-3, trend: 1.0e-2, ridge: 1.0e-3}   # P-spline penalties: smoothness in D per term; ridge shrinks harmonic + trend terms to 0 where unconstrained
+  harmonic_taper: [800, 1200]  # seasonal terms tapered to 0 between these pressures (dbar)
+  p_upper: 1500                # deepest level of the seasonal (upper) fit
+  blend: [1000, 1500]          # upper -> deep static blend (cos² over this pressure range, dbar)
+  domain:                      # GEM domain between two fronts (sogem.fronts); null: all profiles north of lat_max
+    method: adt                # adt: fronts as ADT contours (block adt); hydrography: front D per window from the criteria (block hydrography)
+    adt:                       # ADT contours (m); Park et al. (2019, doi:10.1029/2019JC015024) MDT contours: NB 0.30, SAF -0.10, PF -0.58, SACCF -1.00, SB -1.11 (CNES-CLS18 beta; DT2024 mean ADT along their lines matches within 1.3 cm, manual section 5)
+      north: {name: ADT 0.60, value: 0.60}   # north of the NB (0.30) so the table covers the Subantarctic Zone up to about the STF (VelaGEM regional domain reaches ADT 0.7); NB alone left 12-20% of it NaN
+      south: {name: SB, value: -1.11}    # southern boundary of the ACC (SACCF: -1.00)
+    hydrography:               # criteria on each profile; always computed (crit_north/south in gem_index) for comparison
+      north: {name: STF, ct_at: 100, threshold: 11.0}           # Orsi et al. 1995: θ 10-14 °C at 100 m
+      south: {name: SACCF, ct_max_below: 500, threshold: 1.8}   # Orsi et al. 1995: θ > 1.8 °C along the θ max below 500 m
+    pad: 0.1                   # fit over the domain ± pad (m of D), so the spline edges are outside it
+  width_test: [10, 20, 40, 360]   # step 03: longitude window widths compared by cross-validation (360: circumpolar)
+  deep_fill: true              # true: below a window's deepest valid level, continue with the shape of a circumpolar deep fit (variable deep_filled); false: NaN there
+  fill_top: 10                 # fill levels shallower than this (dbar) upwards from the shallowest valid level (top is mixed); null: no fill
+  deep_anchor: 1900            # deep GEM below this level fits Y(p) - Y(anchor) (the sample thins below ~2000 dbar); null: absolute
+  min_cov: 20                  # lookup table valid where at least this many (weighted) profiles are near D
+  min_cov_season: 5            # seasonal terms only where every season has at least this many
+  outlier_sigma: 5             # drop profiles with > 5% of levels beyond outlier_sigma x MAD from the first fit
+  cv_folds: 5                  # step 03 cross-validation folds (whole floats/cruises, and whole years)
+
+# --- step 04: GEM fields from SSH (sogem.product) ----------------------------------------------------
+product:
+  regions:                     # name: [west, east, south, north] (degrees); west > east crosses the date line
+    sofe: [135, 165, -60, -45]       # south of Tasmania (VelaGEM DEFLECT/SOFE)
+    goodhope: [0, 30, -60, -35]      # GoodHope line (Swart et al. 2010)
+    circumpolar: [-180, 180, -70, -30]   # run with --region circumpolar --stride 2 (0.25°) for a test month
+  run_regions: [sofe, goodhope]   # regions made by step 04 (null: all)
+  start: '2024-01-01'
+  end: '2024-12-31'
+  pressure: [[0, 2000, 10], [2000, 6000, 50]]   # output levels [start, stop, step] (dbar, levels of the table); null: all
+  stride: 1                    # every stride-th ADT grid point (1: 0.125°, 4: 0.5°)
+  seasonal: true               # seasonal terms (false: annual-mean GEM)
+  trend: true                  # trend term at the actual year (false: reference year)
+  domain: true                 # NaN outside the fronts of the lookup table
+  bathymetry: true             # NaN below the seafloor (GEBCO, download.gebco_local)

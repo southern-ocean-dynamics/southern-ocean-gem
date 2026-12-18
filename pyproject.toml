@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sogem"
+version = "0.0.1"
+description = "Southern Ocean Gravest Empirical Mode"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "xarray", "pandas", "netCDF4", "gsw", "joblib",
+                "oceanpy @ git+https://github.com/janjaapmeijer/OceanPy"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
