@@ -51,6 +51,7 @@ gem:
   index_p_top: 20              # top of the index integral (dbar) of the product
   index_test: [20, 500]        # index tops compared in step 03 (500: below most winter mixed layers)
   fit_years: [2000, null]      # profiles used in the fit (first, last year; null: all)
+  exclude_lines: null          # hydrographic lines (CCHDO 'lines', e.g. [SR03, I08S]) left out of the fit: held-out sections
   year_ref: 2015               # reference year of the trend term (products evaluated at this year by default)
   method: joint                # joint: mean + harmonics + trend in one fit; residual: harmonics on static residuals
   trend: true                  # linear trend term (per decade)

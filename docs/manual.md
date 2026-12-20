@@ -1,0 +1,503 @@
+# Southern Ocean GEM: manual
+
+This manual describes the theory behind the Southern Ocean GEM, how the pipeline builds it, and the functions
+in the `sogem` package. Design decisions and the tests behind them are in
+[seasonal-gem.md](seasonal-gem.md); the validation of a version is in
+`<datadir>/processed/<version>/validation/report.md`.
+
+Contents
+1. [What a GEM is](#1-what-a-gem-is)
+2. [The index](#2-the-index-dynamic-height-d)
+3. [The seasonal GEM](#3-the-seasonal-gem)
+4. [Longitude dependence](#4-longitude-dependence)
+5. [Domain: between two fronts](#5-domain-between-two-fronts)
+6. [Deep ocean](#6-deep-ocean)
+7. [From SSH to the index](#7-from-ssh-to-the-index)
+8. [Reconstructing CT and SA from SSH](#8-reconstructing-ct-and-sa-from-ssh)
+9. [Validation](#9-validation)
+10. [Pipeline](#10-pipeline)
+11. [Function reference](#11-function-reference)
+12. [Code organisation: oceanpy and sogem](#12-code-organisation-oceanpy-and-sogem)
+13. [References](#13-references)
+
+---
+
+## 1. What a GEM is
+
+In the Antarctic Circumpolar Current (ACC) the vertical structure of temperature and salinity is, to first
+order, set by the position of a profile relative to the fronts: water at the same position in the front
+system has the same profile, wherever it is along the current. A gravest empirical mode (GEM) uses this. It
+expresses Conservative Temperature CT and Absolute Salinity SA at each pressure as a function of a single
+index that measures that position, the baroclinic stream function or dynamic height:
+
+    CT(p) = F_CT(p, D),   SA(p) = F_SA(p, D)
+
+F is fitted to historical profiles (Meinen & Watts 2000; Sun & Watts 2001; Swart et al. 2010). Because D is
+closely related to sea surface height, the GEM turns daily satellite altimetry into daily 3-D CT and SA fields.
+
+This repository extends the classic, static GEM in three ways:
+
+- **time of year**: the upper ocean has a seasonal cycle (mixed layer, seasonal thermocline) that one static
+  profile per D cannot have (section 3);
+- **longitude**: the water masses at one D change along the ACC (section 4);
+- **domain**: the GEM is only used where a single index is a good description, between the Subtropical Front
+  and the Southern ACC Front (section 5).
+
+## 2. The index: dynamic height D
+
+    D = (1/g) ∫_{p_top}^{p_ref} δ(SA, CT, p) dp
+
+with δ the specific volume anomaly relative to the standard ocean (TEOS-10, `gsw.specvol_anom_standard`), and
+g = 9.81 m s⁻² a **constant**. D is in metres (dynamic height anomaly divided by g). Using g(latitude)
+would add spurious structure to D (and, through the GEM, to buoyancy).
+
+- p_ref = 1900 dbar: a common level that nearly all core Argo profiles reach. A profile's own deepest level is
+  never used as reference, as that would mix bottom depth into the index. Only profiles reaching p_ref are
+  used to build the GEM.
+- p_top = 20 dbar. D(20/1900) follows sea level closely, but it includes the seasonal steric cycle of the upper
+  ocean: a summer and a winter profile at the same front position have slightly different D. The validation
+  compares it with D(500/1900), which is free of the seasonal cycle but follows sea level less well (section 9).
+
+## 3. The seasonal GEM
+
+For each longitude window (section 4) and each pressure level p, CT and SA (written X) are modelled as
+
+    X(p; D, t) = X₀(p, D) + Σ_{k=1,2} [ A_k(p, D) cos(2πk·doy/365.25) + B_k(p, D) sin(2πk·doy/365.25) ]
+                 + β(p, D) · (year − 2015)/10
+
+- X₀ is the annual-mean GEM, A₁, B₁ the annual and A₂, B₂ the semi-annual cycle, and β a linear trend per decade.
+  The trend term keeps changes in sampling over time (more Argo after 2005) and upper-ocean warming from being
+  absorbed into the mean or the seasonal terms.
+- **Splines in D.** Each coefficient is a cubic B-spline in D with equally spaced knots (30 segments over
+  the D range):
+  X₀(p, D) = Σ_j c_j(p) B_j(D). The model is linear in the coefficients c, so the fit is weighted least squares.
+- **Penalties (P-splines, Eilers & Marx 1996).** A second-difference penalty λ‖Δ²c‖² per term makes each
+  coefficient smooth in D (λ_mean = 1e-4, λ_harmonic = 1e-3, λ_trend = 1e-2). A ridge penalty r‖c‖²
+  (r = 1e-3) on the harmonic and trend terms shrinks them to zero where the data do not constrain them,
+  for example a D range sampled in one season only. Without it the seasonal terms can blow up there.
+- **Joint fit.** The mean, harmonics and trend are fitted together, in one least-squares problem. If the
+  static GEM were fitted first and the harmonics fitted to its residuals, summer-biased sampling (ships,
+  ice zone) would make the static GEM summer-weighted, and the residual fit could not undo that. The
+  joint fit is the same as the two-stage fit when sampling is uniform in season. The two-stage version
+  is kept (`method='residual'`) and compared in the validation.
+- **All levels at once.** The design matrix depends only on (D, doy, year) of each profile, so CT and SA at all
+  levels are right-hand sides of the same normal equations; columns with the same set of missing profiles are
+  solved together.
+- **Taper.** The harmonic terms are multiplied by a cos² taper from 1 at 800 dbar to 0 at 1200 dbar: below the
+  seasonal thermocline any fitted seasonal signal is aliasing (for example of the seasonal cycle in D itself).
+- **Coverage.** A (window, D, p) point of the lookup table is valid if at least `min_cov` (weighted) profiles lie
+  within one knot spacing in D; the seasonal terms only where each season (DJF, MAM, JJA, SON) has
+  `min_cov_season`. There is no extrapolation in D.
+- **Outliers.** After a first fit, profiles with more than 5% of their levels beyond 5 × MAD of the residuals are
+  removed and the fit is repeated.
+
+The result is a **lookup table** of coefficients, not of profiles: CT and SA as (term, longitude, D, pressure).
+Evaluating it for any day and year is exact and cheap (section 8).
+
+## 4. Longitude dependence
+
+The water masses at one D change along the ACC. For example, North Atlantic Deep Water enters the ACC in the
+Atlantic sector and is mixed and transformed into Circumpolar Deep Water downstream. The ridges (Southwest
+Indian Ridge, Kerguelen Plateau, Southeast Indian Ridge, Macquarie Ridge) steer the fronts and change the
+profiles at one D. The GEM is therefore fitted in overlapping longitude windows:
+
+- window centres every `lon_step` = 10°;
+- profile weights w = cos²(π Δλ / W) for |Δλ| < W/2, where Δλ is the longitude distance to the centre and W
+  the full window width (`lon_width` = 20° in the upper ocean, `lon_width_deep` = 60° in the deep ocean,
+  where data are sparser); W = 360 gives one circumpolar GEM. `lon_width` also sets the windows of the
+  ADT → D fit (section 7) and of the hydrographic front split;
+- between centres, the lookup table is interpolated linearly in longitude.
+
+The window width trades zonal resolution against noise. It is chosen by cross-validation (section 9:
+`gem.width_test`, widths 10°, 20°, 40° and 360°). With the domain SB to ADT 0.60 m, the cross-validated CT
+rms at 0–100 / 100–500 / 500–1500 dbar is 1.48 / 0.81 / 0.166 °C for 10°, 1.47 / 0.80 / 0.167 °C for 20°,
+1.50 / 0.82 / 0.170 °C for 40° (60°: 1.53 / 0.84 / 0.175 °C in an earlier test) and 2.17 / 1.52 / 0.49 °C
+for one circumpolar GEM. 10° gains nothing over 20°, so `lon_width` = 20° since 2026-12-18 (was 40°).
+
+## 5. Domain: between two fronts
+
+North of the ACC, subtropical and boundary-current waters (Agulhas, Brazil-Malvinas Confluence, East
+Australian Current) are too varied at one D for a single-index GEM. Near Antarctica, sea ice degrades the SSH
+and ADT rises again in the subpolar gyres. The GEM is therefore built and used between two fronts. The
+default is the southern boundary of the ACC (SB, ADT −1.11 m) in the south and ADT 0.60 m in the north. The
+northern limit lies north of the ACC's northern boundary (NB, 0.30 m), so the GEM also covers the
+Subantarctic Zone up to about the Subtropical Front: with the NB as the limit, 12–20% of the VelaGEM regional
+domain south of Tasmania (52–82% north of 50°S) fell outside the table. That domain reaches ADT 0.64–0.71 m
+(99th percentile); with the pad (below) the table reaches about ADT 0.74 m.
+
+Because the GEM is indexed by D, a front is one value of D per longitude window (`front_D`). Two ways to get
+it (`gem.domain.method`, each with its own block of fronts in `params.yaml`):
+
+- `adt` (default): the front is a contour of absolute dynamic topography (ADT), and D_front = a·ADT_front + b
+  with the annual-mean part of the ADT → D fit of the window (section 7). Reference contours from
+  Park et al. (2019), Figure 1, drawn on the (beta) CNES-CLS18 mean dynamic topography. The DUACS DT2024 ADT
+  used here (`vNov2024`) is probably referenced to its successor CNES-CLS22 (CMEMS MDT quality document
+  CMEMS-SL-SQO-008-063-066-067-070, issue 4.0: the main changes are in the Arctic). Check: the mean DT2024
+  ADT over the MDT reference period 1993–2012 (1st and 15th of each month), sampled along the Park & Durand
+  (2019) lines, matches the contour values within 1.3 cm (last column; spread along each line 1.5–2 cm, no
+  sector off by more than 3 cm), so the values apply to our ADT as they are:
+
+  | Front | MDT contour (m) | DT2024 mean ADT along the line (median, m) |
+  |---|---|---|
+  | NB (northern boundary of the ACC) | 0.30 (default domain north: 0.60) | 0.29 |
+  | SAF | −0.10 | −0.11 |
+  | PF | −0.58 | −0.59 |
+  | SACCF | −1.00 | −1.01 |
+  | SB (southern boundary of the ACC) | −1.11 (domain south) | −1.12 |
+
+  Their front positions (mean lines, Park & Durand 2019, SEANOE) are in `/g/data/jk72/jm6603/data/park-durand/`.
+- `hydrography`: the front is a criterion evaluated on each profile (Orsi et al. 1995). The criteria are
+  always computed and stored per profile (`crit_north`, `crit_south` in `gem_index.nc`) for comparison:
+
+  | Front | Criterion |
+  |---|---|
+  | STF | CT at 100 dbar = 11 °C |
+  | SACCF | maximum CT below 500 dbar = 1.8 °C |
+
+  D_front is the D that best separates the profiles on either side of the criterion: it gives the fewest
+  profiles on the wrong side, weighted by the window. The misclassified fraction is reported per window.
+
+Either way, the equivalent ADT contour is stored as well (`front_adt`), so the two can be compared.
+
+**Hydrographic fronts as ADT, and the ADT → D relation at the boundaries (v0.1-dev profiles).**
+- The hydrographic STF (11 °C at 100 dbar) lies at ADT 0.23–0.62 m (median 0.42): close to NB (0.30 m) in the
+  Atlantic and Indian sectors, 0.2–0.3 m north of it in the Pacific.
+- The hydrographic SACCF (1.8 °C) lies at ADT −1.18 to −1.03 m (median −1.13), close to the Park et al. SB
+  (−1.11 m), 3–15 cm south of their SACCF (−1.00 m).
+- Test of the linear ADT → D map near the boundaries: fit D = a·ADT + b + seasonal per 40° window to the
+  profiles with ADT −0.9 to 0.1 m, then bin the residuals of all profiles by ADT. Inside the domain the rms is
+  3.5–5 cm with no bias. Towards the SB the bias grows slowly (+1 cm at −1.1 m, +2–3 cm at −1.2 to −1.3 m,
+  +6 cm at −1.4 m) and the local slope dD/dADT falls from 0.7 to 0.6 at −1.25 m and 0.24 at −1.45 m: the
+  relation holds to the SB and degrades south of about −1.2 m. Near the NB the rms rises to 6.6 cm at
+  0.30–0.40 m and the local slope steepens from 0.7 to 0.9 north of 0.35 m (subtropical waters). Both
+  boundaries therefore sit where the single linear relation still holds; a narrower domain is not needed
+  for the index.
+- GEM misfit near the boundaries (rebuild with NB–SB, v0.1-dev; in-sample, the NB–SB and the former
+  STF–SACCF tables evaluated on the same profiles, binned by ADT): the two tables agree inside the ACC. The CT
+  rms rises gradually towards the south (0–100 dbar: 0.60 °C at −1.0 m, 0.70 °C at −1.3 m; 100–500 dbar:
+  0.33 → 0.48 °C; 500–1500 dbar: 0.07 → 0.13 °C) and towards the north (0–100 dbar: 0.7 °C at −0.4 m,
+  1.6 °C at 0.2–0.3 m), with no jump at the SB or the NB. Between the NB and the former STF (ADT 0.4–0.6 m,
+  mostly Pacific) the STF–SACCF table fitted as well as just south of the NB (0–100 dbar 1.6 °C,
+  100–500 dbar 0.73–0.79 °C); the NB is a conservative northern limit.
+- Northern limit ADT 0.60 m (rebuild 2026-12-18): 383,375 profiles in the domain (SB to ADT 0.60 ± pad);
+  front D 1.90–2.01 m; table D 0.53–2.12 m, i.e. up to ADT 0.78–0.93 m (0.79–0.80 m at 130–160°E). The
+  VelaGEM regional domain (2018, 2025) lies within the table except ≤ 0.2% of points. Cross-validated CT rms
+  (seasonal, 40°) 1.50 / 0.82 / 0.170 °C at 0–100 / 100–500 / 500–1500 dbar over this larger domain, which now
+  includes subtropical water north of the STF in the Atlantic and Indian sectors.
+- Top of the table (pad, D above the northern front): D recomputed from the table's CT, SA stays monotonic in
+  D, but falls up to 5 cm short of D in the top bins at 130–140°E, and σ2 at 2000–3000 dbar stops decreasing
+  with D and rises again by 0.01–0.04 kg m⁻³ (fold-back) there. These bins rest on few profiles. Diagnostics
+  that need deep density to vary monotonically with D (e.g. a deep-layer model forced by it) should mask
+  them (`evaluate(..., domain=True)`) or trim them.
+
+**Sokolov & Rintoul (2009), Table 1.** Each ACC front branch is defined there as a single SSH value, with
+matching temperature criteria from Argo and the WOCE climatology. Their SSH labels are referenced to
+1500 dbar, so they are not DUACS ADT values: a datum offset is needed, or a conversion to our index via
+D(0/1500) at the profiles. Table 1 starts at SAF-N, so it has no STF; the northern limit needs another
+definition. The rows relevant to the domain:
+
+| Front | Indicator | Argo (°C) | WOCE (°C) | SSH (m, ref. 1500 dbar) |
+|---|---|---|---|---|
+| SAF-N | θ at 400 dbar | 6.06 ± 0.79 | 6.32 ± 0.71 | 1.44 ± 0.02 |
+| PF-N | θ at 200 dbar | 1.98 ± 0.14 | 1.99 ± 0.23 | 0.90 ± 0.01 |
+| SACCF-N | θ in θ_max | 1.93 ± 0.16 | 1.87 ± 0.12 | 0.64 ± 0.02 |
+| SACCF-S | θ in θ_max | 1.59 ± 0.28 | 1.59 ± 0.19 | 0.57 ± 0.01 |
+| SB | θ in θ_min | 0.95 ± 0.29 | 1.11 ± 0.09 | 0.51 ± 0.01 |
+
+(± one standard deviation of the circumpolar variation. The full table also has SAF-M, SAF-S, PF-M and
+PF-S.)
+
+The SACCF criterion used here (θ_max below 500 dbar = 1.8 °C, after Orsi et al. 1995) lies between their
+SACCF-N (1.93 °C) and SACCF-S (1.59 °C).
+
+Profiles with D between the fronts ± `pad` (0.1 m) are used in the fit, so the spline edges lie outside the
+domain. `evaluate` and the products return NaN outside the fronts (interpolated to the longitude of each
+point).
+
+On a map, the D test alone is not enough. South of the SACCF, ADT, and with it D from ADT, rises again
+towards the Antarctic margin in the Weddell and Ross gyres and off East Antarctica, so those points would
+pass the test. Products therefore also apply a geographic rule per day and meridian
+(`fronts.domain_columns`, `domain_run` = 2°):
+- going south, the domain ends at the first stretch of 2° latitude where D stays below the southern front (SB);
+- going north, it ends at the first stretch where D stays above the northern front (ADT 0.60 m).
+
+Eddies smaller than 2° do not cut the domain.
+
+Near the top of the table, D wanders around the northern front value. On a single meridian the 2° stretch can
+then be broken, and the domain would run on to the coast as a thin stripe; in March 2024 this happened on
+5–28 meridians per day south of Australia and New Zealand. The cut latitudes are therefore a running median
+over 2° of longitude (`lon_run`; wrapping round on a circumpolar grid). This removes the stripes and changes
+the domain area by less than 0.4%.
+
+## 6. Deep ocean
+
+Below the seasonal layer the GEM is static (mean + trend):
+
+- **Upper and deep fits.** The upper (seasonal) GEM is fitted to 0–1500 dbar. The deep (static) GEM is fitted
+  from 1000 dbar to the bottom, with wider windows. The two are blended with cos² weights over 1000–1500
+  dbar.
+- **Deep anchor.** Core Argo stops at about 2000 dbar. Below it, only ship CTDs and Deep Argo remain, about a
+  sixth of the profiles at 1900 dbar. That subsample has its own T/S at the same D. Fitting absolute values
+  gives a step at about 2000 dbar, with negative N² in 14% of the (window, D) columns in the first run.
+  Below the anchor level p_a = 1900 dbar (`deep_anchor`) the deep fit therefore uses each profile's
+  difference from its own value at p_a, and adds back the GEM at p_a:
+
+      X(p > p_a) = X_GEM(p_a) + [ X(p) − X(p_a) ]_GEM
+
+  The deep profiles then only set the shape below p_a; the level at p_a comes from all profiles.
+- **Deep fill.** Even with 60° windows, some sectors have too few deep profiles below about 2000 dbar
+  (0–60°E and 120°W in v0.1). Below the deepest valid level p_k of a (window, D) column, the table is
+  continued with the shape of a circumpolar deep fit:
+
+      X(p > p_k) = X_circ(p) − X_circ(p_k) + X_win(p_k)
+
+  The variable `deep_filled` marks these points. Switch: `gem.deep_fill` (true/false).
+- **Top fill.** Most profiles start a few dbar below the surface, so levels above 10 dbar are filled upwards
+  from the shallowest valid level (the top is mixed). Switch: `gem.fill_top` (pressure in dbar, or null for
+  no fill).
+
+The table reaches 2000 dbar everywhere in the domain. Without the deep fill, half of the (window, D) columns
+reach 4000 dbar. Products are NaN below the seafloor (section 8).
+
+## 7. From SSH to the index
+
+At each profile, DUACS L4 ADT is interpolated bilinearly in space and linearly in time (fields are valid at
+00 UTC). Per longitude window, with the same windows as the GEM:
+
+    D = a·ADT + b + Σ_{k=1,2} [ c_k cos(2πk·doy/365.25) + s_k sin(2πk·doy/365.25) ]
+
+- **Linear in ADT.** This is a weighted linear least-squares fit, with weights from the window. It is
+  fitted inside the domain only. Over the whole latitude range, the median r² is 0.99 and the rms 4 cm.
+- **Seasonal terms.** They remove the seasonal cycle of ADT that is not in D(20/1900), so that it is not
+  read as front movement. That cycle has three parts:
+  - the steric cycle of the top 20 dbar;
+  - the steric cycle below p_ref;
+  - the manometric (bottom-pressure) cycle.
+- **Ice.** Profiles under DUACS `flag_ice` are left out of this fit.
+
+The coefficients are stored in the lookup table (`adt_coef`, with `adt_r2` and `adt_rms`).
+
+## 8. Reconstructing CT and SA from SSH
+
+For a point (longitude λ, latitude φ) on day t:
+
+1. D = a·ADT + b + seasonal terms, with the coefficients interpolated linearly in longitude.
+2. NaN if D is outside the fronts (or the table's D range), or under `flag_ice`. Pressures below the
+   seafloor are NaN: GEBCO 2024, mean depth per 0.125° cell, converted to pressure with `gsw.p_from_z`.
+3. CT(p), SA(p) = Σ_term f_term(doy, year) · X_term(λ, D, p), where f is 1 for the mean term, cos and sin for
+   the harmonics, and (year − 2015)/10 for the trend. The table is interpolated linearly in λ and D.
+
+`sogem.gem.evaluate` does step 3 for any set of points. `sogem.product.gem_from_adt` does all three on an ADT
+field. Step 04 writes regional products from the daily DUACS fields.
+
+## 9. Validation
+
+`scripts/03_validate-gem.py` writes `validation/report.md` with:
+
+1. **Coverage:**
+   - profiles per D bin, season and depth reached;
+   - the fronts per window: D, the equivalent ADT contour, and the fraction of profiles on the wrong side.
+2. **Index test, D(20/1900) vs D(500/1900):**
+   - how well each index follows ADT;
+   - the annual CT amplitude at 1000–1500 dbar fitted without taper. Spurious seasonal signal at depth means
+     the index is seasonally contaminated.
+3. **Cross-validation.** Whole floats or cruises, or whole years, are left out (5 folds), and the held-out
+   profiles are predicted from their own D, day and year. The report gives the rms misfit by depth, by
+   month and against longitude for:
+   - the static GEM;
+   - the seasonal GEM (joint and two-stage, with and without trend);
+   - each longitude window width.
+4. **Mixed-layer depth.** The threshold is 0.03 kg m⁻³ from 10 dbar (de Boyer Montégut et al. 2004). The MLD of
+   the held-out GEM predictions is compared with the profiles' own MLD and with the de Boyer Montégut (2023)
+   climatology.
+5. **Seasonal steric height 0–p_ref:**
+   - observed, at the profiles;
+   - GEM at the observed D;
+   - GEM with D from ADT;
+   - ADT.
+
+   These are compared as annual harmonics per window, with a fixed effect per 1° × 2° cell, so that front
+   movement and where the profiles happen to be in each season do not alias into the seasonal cycle.
+6. **Upper/deep blend:** N² spikes and T/S steps across 1000–1500 dbar.
+7. **Seasonal CT anomaly in the GoodHope sector** (15°E), for comparison with Swart et al. (2010), Fig. 5.
+
+## 10. Pipeline
+
+Run on NCI gadi; settings in `scripts/params.yaml`; submit with `bash submit.sh <steps>` (see the
+[README](https://github.com/southern-ocean-dynamics/southern-ocean-gem#readme)).
+
+| Step | Script | Does |
+|---|---|---|
+| 00 | `00_download-data.py` | downloads Argo (GDAC), CCHDO, WOD CTD and the latest DUACS ADT; ADT for 1993–2023 and GEBCO are read in place from av17 |
+| 01 | `01_collect-profiles.py` | QC, CT/SA (TEOS-10), 2 dbar grid to 2000 dbar (10 dbar below), gap rules, duplicates → `profiles.nc` |
+| 02 | `02_build-gem.py` | index D, ADT at the profiles, fronts and domain, ADT → D fit, upper seasonal + deep static GEM, blend → `sogem_lut.nc` |
+| 03 | `03_validate-gem.py` | validation report (section 9) |
+| 04 | `04_product.py` | daily CT, SA, D from ADT for the regions in `params.yaml` (`product.regions`, `run_regions`) → `products/<region>/sogem_<region>_<YYYY-MM>.nc` |
+| 05 | `05_evaluate-product.py` | a product month against the profiles of that month (GEM seasonal, GEM static, WOA23), circumpolar maps, ship sections → `products/<region>/evaluation_<month>/report.md`; also `mean_<month>.nc` (monthly mean CT, SA, D, ADT, MLD and the domain fronts) and `profiles_<month>.nc` (rms misfit per profile, model and pressure bin) for notebooks |
+
+Step 04 for a single region and period:
+
+    python3 04_product.py --bbox 135 165 -60 -45 --name sofe --start 2024-01-01 --end 2024-03-31
+
+**Other parameter files.** A parameter file can name another one as `base` and list only what changes.
+For example, `params_holdout-2024.yaml` fits the GEM to 2000–2023 only, under its own version name,
+reusing the profiles of `v0.1-dev` (`profiles_from`). It reconstructs March 2024 circumpolar at 0.25°,
+so the 2024 Argo and ship profiles are an independent test:
+
+    SOGEM_PARAMS=$PWD/params_holdout-2024.yaml bash submit.sh "02 04 05"
+
+The job keeps a flattened copy of the parameters (`python3 config.py dump`).
+
+`params_holdout-sections.yaml` (version `v0.1-hosec`) leaves every occupation of eight repeat lines out of
+the fit (`gem.exclude_lines`: SR1/SR1b, A12, I06S, I08S, I09S, SR03, P15S; the cruises are found by the `lines`
+column of `raw/cchdo/cruises.csv`). Argo profiles near the lines stay in. WOD copies of these casts were already
+removed as duplicates in step 01. `notebooks/1.1_woce-sections.ipynb` compares every occupation since 1993 with
+this GEM, the in-sample GEM, the GEM at the casts' own D (no ADT error) and WOA23, and writes `figs/woce_*.png`:
+
+    SOGEM_PARAMS=$PWD/params_holdout-sections.yaml bash submit.sh 02
+
+The circumpolar figures of the README are made by `notebooks/1.1_circumpolar-month.ipynb` from the step 05
+output of this held-out run (`mean_<month>.nc`, `profiles_<month>.nc`, `rms_CT.csv`, `rms_SA.csv`), with the
+Park & Durand (2019) front lines; it writes `figs/circumpolar_*.png`.
+
+The PBS jobs set `PYTHONNOUSERSITE=1`: an old shapely in `~/.local` breaks cartopy in the analysis3
+environment. A notebook kernel may need the same setting.
+
+## 11. Function reference
+
+All functions take plain numpy arrays (profile × pressure for profile data), except where a lookup table
+(xarray Dataset) is involved.
+
+### `sogem.index`: index and longitude windows
+
+| Function | Does |
+|---|---|
+| `dynamic_height(SA, CT, p, p_top, p_ref, g=G0)` | D(p_top/p_ref)/g per profile (m), constant g; NaN if the profile is incomplete |
+| `lon_centres(step)` | window centres −180…180 |
+| `lon_weights(lon, centre, width)` | cos² window weights (width ≥ 360: all 1) |
+| `lon_interp_weights(lon, centres)` | indices and weights for linear interpolation between centres |
+| `harmonics(doy, nharm=2)` | columns cos, sin of 2πk·doy/365.25 |
+| `fit_index_from_adt(D, adt, doy, lon, step, width, nharm)` | ADT → D fit per window (section 7); dict with `coef` (a, b, c1, s1, c2, s2), `r2`, `rms` |
+| `index_from_adt(fit, adt, doy, lon, seasonal=True)` | D from ADT |
+
+### `sogem.gem`: fitting and evaluating the GEM
+
+| Function | Does |
+|---|---|
+| `fit_gem(D, doy, year, lon, Y, pressure, terms, lon_step, lon_width, ...)` | the windowed P-spline fit (section 3); Y = (profile, variables × pressure); returns the lookup table |
+| `fit_static_gem(..., trend=True, anchor=None)` | mean (+ trend) GEM; `anchor`: deep anchor level (section 6) |
+| `fit_seasonal_anomaly(..., method='joint')` | seasonal GEM; `method='residual'`: two-stage version |
+| `blend_deep(upper, deep, p0, p1)` | cos² blend of the upper and deep tables |
+| `fill_deep(win, circ)`, `fill_top(lut, p_top)` | deep fill with the circumpolar shape; top fill (section 6) |
+| `evaluate(lut, D, doy, lon, year=None, terms=None, domain=True)` | CT, SA (point, pressure) from the table; `terms=gem.HARMONIC` gives the seasonal anomaly only |
+| `bspline_basis`, `time_terms`, `taper`, `d_range` | building blocks |
+
+### `sogem.fronts`: domain
+
+| Function | Does |
+|---|---|
+| `criterion_values(CT, pressure, spec)` | per-profile front criterion: `{'ct_at': 100}` or `{'ct_max_below': 500}` |
+| `front_D_hydrography(D, crit, threshold, lon, step, width)` | front D per window from a criterion, and the misclassified fraction |
+| `front_D_adt(adt_front, adt_fit)`, `adt_of_D(D_front, adt_fit)` | between ADT contours and D per window |
+| `in_domain(D, lon, centres, D_south, D_north, pad)` | True between the fronts (D test) |
+| `domain_columns(D, lat, D_south, D_north, run=2, lon=None, lon_run=None)` | geographic domain on a (latitude, longitude) grid; cut latitudes a running median over `lon_run`° of longitude |
+
+### `sogem.ssh`: ADT at profiles
+
+| Function | Does |
+|---|---|
+| `ssh_days(cfg)` | map of day → (file, index) for all daily ADT fields (av17 copy and downloads) |
+| `collocate(days, time, lon, lat, lat_max, n_jobs)` | ADT and flag_ice at profiles: bilinear in space, linear in time |
+
+### `sogem.product`: fields from SSH
+
+| Function | Does |
+|---|---|
+| `load_adt(cfg, start, end, west, east, south, north, stride=1)` | daily ADT and flag_ice for a region (west > east crosses the date line) |
+| `gem_from_adt(lut, adt, pressure=None, seasonal=True, trend=True, domain=True, depth=None)` | CT, SA (time, pressure, latitude, longitude) and D from any ADT DataArray; `depth`: NaN below the seafloor |
+| `bathymetry_grid(gebco, lat_max, cache)`, `depth_on(bathy, lat, lon)` | GEBCO mean depth per 0.125° cell (cached), and at grid points |
+
+### `sogem.evaluate`: validation
+
+| Function | Does |
+|---|---|
+| `cross_validate(fit, D, doy, year, lon, Y, pressure, groups, nfold, **kw)` | held-out predictions, whole groups (floats, cruises, years) per fold |
+| `rms_table(err, pressure, by, bins)` | rms misfit per pressure bin and group (e.g. month) |
+| `mld(CT, SA, pressure, dsig=0.03, p_ref=10)` | mixed-layer depth, density threshold |
+| `steric_top(CT, SA, pressure, p_bottom)` | steric height of the top layer (filled upwards from the shallowest value) |
+| `seasonal_by_window(y, doy, year, lon, lat, ...)` | seasonal harmonics per window with geographic fixed effects |
+| `woa_at(lat, lon, month, period, pressure)` | WOA23 monthly CT, SA at points (nearest 0.25° cell, to 1500 m); period `B5C2` (2005–2014) or `decav` |
+| `cruises_on_lines(cruises_csv, lines)` | expocodes of the CCHDO cruises occupying hydrographic lines (e.g. SR03), from `raw/cchdo/cruises.csv` |
+| `coverage_table`, `amplitude_phase`, `fold_ids` | helpers |
+
+### Example: the GEM in other code (e.g. VelaGEM)
+
+In VelaGEM, set `gem_source: sogem` and `sogem_lut: <path of sogem_lut.nc>` in the `gem` section of
+`params.yaml`. Step 02 (`02_satgem.py`) then takes CT and SA from the lookup table on its own ADT and
+pressure grid, instead of fitting a static GEM to the mission hydrography (step 01, collecting the hydrography,
+is not needed). The output goes to `gem_sogem[_static][_domain]/`, and steps 03–06 are unchanged. Directly in Python:
+
+```python
+import numpy as np
+import xarray as xr
+from sogem import gem, product
+
+lut = xr.open_dataset('/g/data/ik11/observations/southern-ocean-gem/processed/v0.1-dev/sogem_lut.nc').load()
+
+# 1. from an ADT field (time, latitude, longitude), e.g. read or regridded by VelaGEM
+ds = product.gem_from_adt(lut, adt, pressure=np.arange(0, 2001, 10))     # CT, SA, D
+
+# 2. from D directly (e.g. D from profiles or from another index)
+CT, SA = gem.evaluate(lut, D, doy, lon, year)                            # (point, pressure)
+```
+
+## 12. Code organisation: oceanpy and sogem
+
+[oceanpy](https://github.com/janjaapmeijer/OceanPy) holds general tools for analysing ocean data. `sogem`
+holds what is specific to this GEM: the windowed seasonal fit, the lookup table format, the domain, the
+products and their validation. General tools live in oceanpy, so they can be used in other analyses, and
+`sogem` imports them from there. sogem therefore needs oceanpy installed (`pip install -e` of the OceanPy
+checkout, or the `oceanpy` dependency in `pyproject.toml`).
+
+| oceanpy | Functions | Used in sogem as |
+|---|---|---|
+| `obs/hydrography.py` | `dynamic_height` (numpy, fixed p_top/p_ref, constant g = `G0`), `steric_height` (top layer, filled upwards), `mld_threshold` (de Boyer Montégut et al. 2004), `front_criterion` (Orsi et al. 1995 criteria), `best_split` (value that best separates two classes) | `index.dynamic_height`, `index.G0`, `evaluate.steric_top`, `evaluate.mld`, `fronts.criterion_values`, `fronts.split_D` |
+| `plot/maps.py` | `south_polar_axes` (circular South Polar Stereographic cartopy map) | step 05 maps, `notebooks/1.1_circumpolar-month.ipynb` |
+
+The sogem names are kept as aliases, so existing scripts and notebooks still work. oceanpy imports its
+modules lazily (on first use), so the joblib workers of the pipeline only import the few oceanpy modules
+they need, not the whole package (which took 25–45 s per pool of 28 workers). All of these are also
+available as `oceanpy.<function>` (`import oceanpy as op; op.dynamic_height(...)`).
+
+Kept in sogem because only this GEM uses them: the seasonal harmonics and longitude windows (`index`), the
+P-spline basis and penalty of the fit (`gem.bspline_basis`, `gem._penalty`; oceanpy's `construct_gem` uses
+scipy's `UnivariateSpline` instead), `product.lon_select` and the periodic interpolation in `ssh`.
+
+Kept in oceanpy as they are: `obs.satgem.construct_gem` / `construct_satgem` / `connect_ssh_to_dynh`, the
+static single-window GEM that VelaGEM uses. `sogem.gem` generalises these, adding seasonal terms, windows,
+domain and coverage. `obs.velocity.dyn_hght_anomaly` remains the xarray version of dynamic height with
+flexible reference levels.
+
+## 13. References
+
+- de Boyer Montégut, C., G. Madec, A. S. Fischer, A. Lazar and D. Iudicone (2004): Mixed layer depth over the
+  global ocean: an examination of profile data and a profile-based climatology. JGR 109, C12003.
+- Eilers, P. H. C. and B. D. Marx (1996): Flexible smoothing with B-splines and penalties. Statistical Science
+  11, 89–121.
+- IOC, SCOR and IAPSO (2010): The international thermodynamic equation of seawater – 2010 (TEOS-10).
+- Meinen, C. S. and D. R. Watts (2000): Vertical structure and transport on a transect across the North
+  Atlantic Current near 42°N. JGR 105, 21869–21891.
+- Orsi, A. H., T. Whitworth and W. D. Nowlin (1995): On the meridional extent and fronts of the Antarctic
+  Circumpolar Current. Deep-Sea Research I 42, 641–673.
+- Park, Y.-H. and I. Durand (2019): Altimetry-derived Antarctic Circumpolar Current fronts. SEANOE
+  (front positions from the CNES-CLS18 MDT).
+- Park, Y.-H. et al. (2019): JGR Oceans 124, https://doi.org/10.1029/2019JC015024 (Figure 1: MDT contours
+  of the NB, SAF, PF, SACCF and SB).
+- Sokolov, S. and S. R. Rintoul (2009): Circumpolar structure and distribution of the Antarctic Circumpolar
+  Current fronts: 1. Mapping using satellite altimetry. JGR 114, C11018, https://doi.org/10.1029/2008JC005108.
+- Sokolov, S. and S. R. Rintoul (2009): Circumpolar structure and distribution of the Antarctic Circumpolar
+  Current fronts: 2. Variability and relationship to sea surface height. JGR 114, C11019.
+- Sun, C. and D. R. Watts (2001): A circumpolar gravest empirical mode for the Southern Ocean hydrography.
+  JGR 106, 2833–2855.
+- Swart, S., S. Speich, I. J. Ansorge and J. R. E. Lutjeharms (2010): An altimetry-based gravest empirical mode
+  south of Africa. JGR 115, C03002, https://doi.org/10.1029/2009JC005299.

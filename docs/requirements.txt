@@ -1,0 +1,9 @@
+# Read the Docs build (docs/conf.py); oceanpy, gsw, joblib, netCDF4 are mocked for the API reference
+sphinx>=7
+myst-nb>=1
+sphinx-rtd-theme>=2
+ipython
+numpy
+scipy
+pandas
+xarray
