@@ -93,20 +93,38 @@ climatology is still better at 0–50 dbar. Salinity follows the same pattern (S
 
 ## 1. Suggested Improvements
 
-### 1.1 Improve upper ocean temperature variability
+### 1.1 Update data to present day
+
+Wyatt, Roach and Bindoff
+
+### 1.2 Improve upper ocean temperature variability
 
 Resolve the seasonal cycle in the mixed layer and thermocline with a time-varying GEM
 (e.g. GEM lookup tables as a function of SSH *and* time of year).
 
-![Figure 5 of Swart et al. 2010](figs/Fig5_Swart_etal_2010.png)
+![Figure 5 of Swart et al. 2010](figs/Fig5_Swart_etal_2010.png) \
 [Swart et al. 2010](https://doi.org/10.1029/2009JC005299)
 
-### 1.2 Adding BGC and other tracers
+Bindoff and Roach will work on developing this
 
-### 1.3 Overlaying SWOT tracks
+### 1.3 Adding BGC and other tracers
 
-[Thompson et al. 2026](https://doi.org/10.1038/s43247-026-03673-y)
+Circumpolarly developed by [Wyatt et al. (in prep.)]
+Roach and Bindoff help and continue
 
-### 1.4 Adding hotspot regions with VelaGEM (SWIR, Kerguelen Plateau, SEIR/ MR, East Antarctic Rise, Drake Passage)
+### 1.4 Overlaying SWOT tracks
 
-### 1.5 Multi-variable GEM (ie. OBP and D)
+[Thompson et al. 2026](https://doi.org/10.1038/s43247-026-03673-y) \
+Tranchant, Nelson, Wyatt, Meijer
+
+### 1.5 Add geostrophic, gradient wind, vertical and ageostrophic velocities (VelaGEM)
+
+Meijer and Phillips
+
+### 1.6 Adding hotspot regions with VelaGEM (SWIR, Kerguelen Plateau, SEIR/ MR, East Antarctic Rise, Drake Passage)
+
+Meijer and Phillips
+
+### 1.7 Multi-index GEM (ie. OBP and D)
+
+Meijer and Phillips
