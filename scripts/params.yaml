@@ -2,9 +2,13 @@
 # Submit with: bash submit.sh <steps>   (see submit.sh)
 
 # --- where and how to run -------------------------------------------------------------------------
-project: jk72                  # NCI project charged for the PBS jobs
+# Personal settings (project, venv) go in params.local.yaml next to this file: not in git, merged over this
+# file and over every other parameter file (e.g. params_holdout-2024.yaml). Example:
+#   project: ab12
+#   venv: /g/data/ab12/<user>/sogem_venv
+project: null                  # NCI project charged for the PBS jobs (null: $PROJECT, your default on gadi)
 datadir: /g/data/ik11/observations/southern-ocean-gem   # shared data root (raw/, interim/, processed/); null: $SOGEM_DATA, else <repo>/data
-venv: /g/data/jk72/jm6603/checkouts/ocean3_venv   # optional python venv on top of conda/analysis3 (null: none)
+venv: null                     # optional python venv on top of conda/analysis3, with sogem and oceanpy (null: none)
 version: v0.1-dev              # product version: folder name in interim/ and processed/
 
 # --- domain ---------------------------------------------------------------------------------------

@@ -1,0 +1,32 @@
+# Citation metadata (Citation File Format, https://citation-file-format.github.io). GitHub shows it as
+# "Cite this repository"; Zenodo uses it for the DOI of each release. Contributors add themselves to
+# `authors` in their first pull request (CONTRIBUTING.md); order: by contribution, then alphabetical.
+cff-version: 1.2.0
+title: 'Southern Ocean GEM: a circumpolar, time-varying Gravest Empirical Mode'
+message: >-
+  If you use this software, please cite it using the metadata from this file. If you use the data
+  products, please also cite the release DOI and acknowledge the input data (see the README).
+type: software
+authors:
+  - given-names: Jan Jaap
+    family-names: Meijer
+    affiliation: Institute for Marine and Antarctic Studies, University of Tasmania, Nipaluna/Hobart, Australia
+    orcid: 'https://orcid.org/0000-0001-8667-488X'
+
+abstract: >-
+  The Southern Ocean Gravest Empirical Mode (GEM) reconstructs temperature and salinity profiles of the
+  Antarctic Circumpolar Current from satellite sea surface height. This repository builds a circumpolar GEM
+  that varies with longitude and resolves the seasonal cycle in the mixed layer and thermocline, from Argo
+  and ship CTD profiles and DUACS absolute dynamic topography, and produces daily gridded temperature and
+  salinity fields.
+repository-code: 'https://github.com/southern-ocean-dynamics/southern-ocean-gem'
+url: 'https://southern-ocean-gem.readthedocs.io'
+license: Apache-2.0
+version: 0.1-dev
+keywords:
+  - Southern Ocean
+  - Antarctic Circumpolar Current
+  - Gravest Empirical Mode
+  - Sea Surface Height
+  - Argo
+  - Hydrography

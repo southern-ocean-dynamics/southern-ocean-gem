@@ -18,7 +18,7 @@ shutil.copytree(os.path.join(ROOT, 'notebooks'), _nb, ignore=shutil.ignore_patte
 
 project = 'Southern Ocean GEM'
 author = 'Southern Ocean GEM working group'
-copyright = '2026, Southern Ocean GEM working group'
+copyright = '2026, University of Tasmania and the Southern Ocean GEM contributors'
 release = version = '0.1-dev'
 
 extensions = [

@@ -26,8 +26,16 @@ figs/         figures used in this README / docs
 
 ## Running the pipeline (NCI gadi)
 
-Settings are in [scripts/params.yaml](scripts/params.yaml) (project, data folder, product version, per-step
-options). Each step is submitted as a PBS job from `scripts/`:
+Settings are in [scripts/params.yaml](scripts/params.yaml) (data folder, product version, per-step options).
+Personal settings go in `scripts/params.local.yaml` (not in git), e.g. your NCI project (default: `$PROJECT`)
+and a python venv with `sogem` and oceanpy:
+
+```yaml
+project: ab12
+venv: /g/data/ab12/<user>/sogem_venv
+```
+
+Each step is submitted as a PBS job from `scripts/`:
 
 ```bash
 cd scripts
@@ -84,6 +92,20 @@ climatology is still better at 0–50 dbar. Salinity follows the same pattern (S
 300–500 dbar).
 
 ![CT misfit at the independent profiles, and GEM minus WOA23](figs/circumpolar_misfit.png)
+
+## License
+
+- **Code** (`src/`, `scripts/`, `notebooks/`): [Apache License 2.0](LICENSE), the same as
+  [oceanpy](https://github.com/janjaapmeijer/OceanPy). Contributions are accepted under the same license
+  (Apache-2.0, section 5).
+- **Data products** (lookup tables and gridded fields, when released): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Cite the release DOI and acknowledge the input data:
+  - sea level: "Generated using E.U. Copernicus Marine Service information", with the DOI of the DUACS
+    product;
+  - Argo: "These data were collected and made freely available by the International Argo Program and the
+    national programs that contribute to it", with the Argo DOI (https://doi.org/10.17882/42182);
+  - ship CTD: CCHDO and the World Ocean Database;
+  - bathymetry: GEBCO.
 
 ## TODO list
 - make Working Group with people that actively contribute and improve GEM

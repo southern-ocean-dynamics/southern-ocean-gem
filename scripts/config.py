@@ -2,7 +2,10 @@
 Shared configuration and logging for the pipeline steps.
 
     from config import get_config, log, header, timed
-    cfg = get_config()                  # params.yaml (or $SOGEM_PARAMS) + derived folders
+    cfg = get_config()                  # params.yaml (or $SOGEM_PARAMS) + params.local.yaml + derived folders
+
+Personal settings (NCI project, venv) go in scripts/params.local.yaml (not in git), which is merged over
+whichever parameter file is used; project defaults to $PROJECT (set on gadi).
 
 From the shell (used by submit.sh):
     python3 config.py get <key>         # e.g. project, dirs.raw, download.sources (lists space separated)
@@ -46,15 +49,23 @@ def timed(label):
 # parameters
 # --------------------------------------------------------------------------------------------------
 
-def get_config(path=None):
+LOCAL = os.path.join(SCRIPTS, 'params.local.yaml')   # personal settings, not in git (.gitignore)
+
+
+def get_config(path=None, local=True):
     path = path or os.environ.get('SOGEM_PARAMS', os.path.join(SCRIPTS, 'params.yaml'))
     with open(path) as f:
         cfg = yaml.safe_load(f)
     if cfg.get('base'):                    # a small file with only the changes to another parameter file
-        base = get_config(os.path.join(os.path.dirname(path), cfg.pop('base')))
+        base = get_config(os.path.join(os.path.dirname(path), cfg.pop('base')), local=False)
         for k in ('params_file', 'dirs'):
             base.pop(k)
         cfg = _merge(base, cfg)
+    if local and os.path.exists(LOCAL):    # personal settings win over every parameter file
+        with open(LOCAL) as f:
+            cfg = _merge(cfg, yaml.safe_load(f) or {})
+        cfg['params_local'] = LOCAL
+    cfg['project'] = cfg.get('project') or os.environ.get('PROJECT')
     cfg['params_file'] = path
     datadir = cfg.get('datadir') or os.environ.get('SOGEM_DATA') or os.path.join(REPO, 'data')
     version = cfg['version']
@@ -115,7 +126,7 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'storage':
         print(storage(cfg))
     elif sys.argv[1] == 'dump':                  # the parameters as one file (a 'base' file merged in)
-        print(yaml.safe_dump({k: v for k, v in cfg.items() if k not in ('dirs', 'params_file')}, sort_keys=False,
+        print(yaml.safe_dump({k: v for k, v in cfg.items() if k not in ('dirs', 'params_file', 'params_local')}, sort_keys=False,
                              allow_unicode=True), end='')
     else:
         sys.exit(f"unknown command {sys.argv[1]}")

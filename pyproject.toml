@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]   # SPDX license string (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "sogem"
 version = "0.0.1"
 description = "Southern Ocean Gravest Empirical Mode"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["numpy", "scipy", "xarray", "pandas", "netCDF4", "gsw", "joblib",
                 "oceanpy @ git+https://github.com/janjaapmeijer/OceanPy"]

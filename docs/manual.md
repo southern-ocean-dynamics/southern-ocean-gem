@@ -145,7 +145,7 @@ it (`gem.domain.method`, each with its own block of fronts in `params.yaml`):
   | SACCF | −1.00 | −1.01 |
   | SB (southern boundary of the ACC) | −1.11 (domain south) | −1.12 |
 
-  Their front positions (mean lines, Park & Durand 2019, SEANOE) are in `/g/data/jk72/jm6603/data/park-durand/`.
+  Their front positions (mean lines, Park & Durand 2019, SEANOE) are in `<datadir>/raw/park-durand-2019/62985.nc` (shared copy, with a README).
 - `hydrography`: the front is a criterion evaluated on each profile (Orsi et al. 1995). The criteria are
   always computed and stored per profile (`crit_north`, `crit_south` in `gem_index.nc`) for comparison:
 
@@ -324,7 +324,10 @@ field. Step 04 writes regional products from the daily DUACS fields.
 ## 10. Pipeline
 
 Run on NCI gadi; settings in `scripts/params.yaml`; submit with `bash submit.sh <steps>` (see the
-[README](https://github.com/southern-ocean-dynamics/southern-ocean-gem#readme)).
+[README](https://github.com/southern-ocean-dynamics/southern-ocean-gem#readme)). Personal settings (NCI
+`project`, default `$PROJECT`; `venv`) go in `scripts/params.local.yaml`, which is not in git and is merged
+over `params.yaml` and over every other parameter file (`scripts/config.py`). `python3 config.py dump`
+shows the merged parameters; each job stores that copy next to its logs.
 
 | Step | Script | Does |
 |---|---|---|
@@ -430,6 +433,16 @@ All functions take plain numpy arrays (profile × pressure for profile data), ex
 | `cruises_on_lines(cruises_csv, lines)` | expocodes of the CCHDO cruises occupying hydrographic lines (e.g. SR03), from `raw/cchdo/cruises.csv` |
 | `coverage_table`, `amplitude_phase`, `fold_ids` | helpers |
 
+### `sogem.var_attrs`: CF attributes of the output
+
+| Function | Does |
+|---|---|
+| `VAR_ATTRS` | CF attributes of the quantities only this GEM writes (lookup-table coefficients `CT_coef`/`SA_coef`, coverage, `front_D`, `adt_coef`, misfits) and of sogem's names for generic ones (`adt`, `mld`, `depth`, `D`) |
+| `cf_attrs(var)` | oceanpy's generic entry (`oceanpy.tools.netcdf.var_attrs`) updated with the `VAR_ATTRS` entry |
+| `apply_cf_attrs(ds)` | the attributes of every variable and coordinate of ds that has an entry |
+
+Rules: CONTRIBUTING.md, "NetCDF output: CF conventions".
+
 ### Example: the GEM in other code (e.g. VelaGEM)
 
 In VelaGEM, set `gem_source: sogem` and `sogem_lut: <path of sogem_lut.nc>` in the `gem` section of
@@ -489,8 +502,8 @@ flexible reference levels.
   Atlantic Current near 42°N. JGR 105, 21869–21891.
 - Orsi, A. H., T. Whitworth and W. D. Nowlin (1995): On the meridional extent and fronts of the Antarctic
   Circumpolar Current. Deep-Sea Research I 42, 641–673.
-- Park, Y.-H. and I. Durand (2019): Altimetry-derived Antarctic Circumpolar Current fronts. SEANOE
-  (front positions from the CNES-CLS18 MDT).
+- Park, Y.-H. and I. Durand (2019): Altimetry-derived Antarctic Circumpolar Current fronts. SEANOE,
+  https://doi.org/10.17882/59800 (front positions from the CNES-CLS18 MDT).
 - Park, Y.-H. et al. (2019): JGR Oceans 124, https://doi.org/10.1029/2019JC015024 (Figure 1: MDT contours
   of the NB, SAF, PF, SACCF and SB).
 - Sokolov, S. and S. R. Rintoul (2009): Circumpolar structure and distribution of the Antarctic Circumpolar

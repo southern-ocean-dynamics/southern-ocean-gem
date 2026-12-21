@@ -39,3 +39,9 @@ gives an overview per module; generic functions (dynamic height, fronts criteria
 ```{eval-rst}
 .. automodule:: sogem.evaluate
 ```
+
+## `sogem.var_attrs`: CF attributes of the output
+
+```{eval-rst}
+.. automodule:: sogem.var_attrs
+```
