@@ -25,3 +25,6 @@ docs/_notebooks/
 
 # personal pipeline settings (scripts/config.py)
 scripts/params.local.yaml
+
+# work in progress, not published (also skipped by docs/conf.py)
+notebooks/wip/

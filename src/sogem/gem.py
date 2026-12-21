@@ -359,14 +359,14 @@ def fill_deep(win, circ, variables=('CT', 'SA')):
     return out
 
 
-def fill_top(lut, p_top=10, variables=('CT', 'SA')):
-    """Fill levels shallower than p_top upwards from the next deeper valid level (most profiles start a few
+def fill_top(lut, p_fill=10, variables=('CT', 'SA')):
+    """Fill levels shallower than p_fill upwards from the next deeper valid level (most profiles start a few
     dbar below the surface; the top is mixed)."""
     p = lut.pressure.values
     out = lut.copy()
     for v in variables:
         X = lut[v].values.copy()
-        for j in range(int(np.searchsorted(p, p_top)) - 1, -1, -1):
+        for j in range(int(np.searchsorted(p, p_fill)) - 1, -1, -1):
             X[..., j] = np.where(np.isfinite(X[..., j]), X[..., j], X[..., j + 1])
         out[v] = (lut[v].dims, X, lut[v].attrs)
     return out

@@ -11,6 +11,7 @@ The downloaded files take precedence where both exist.
 
     days = ssh_days(cfg)                                     # date -> (file, time index)
     adt, ice = collocate(days, time, lon, lat, lat_max)      # bilinear in space, linear in time
+
 """
 import glob
 import os

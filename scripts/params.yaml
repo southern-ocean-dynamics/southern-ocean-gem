@@ -51,9 +51,9 @@ collect:
 
 # --- step 02: build the GEM lookup table, step 03: validate (compute node) -------------------------
 gem:
-  p_ref: 1900                  # index reference level (dbar): D(p_top/p_ref)/g; most core Argo profiles reach it
-  index_p_top: 20              # top of the index integral (dbar) of the product
-  index_test: [20, 500]        # index tops compared in step 03 (500: below most winter mixed layers)
+  p_ref: 1900                  # index reference level (dbar): D(p_surf/p_ref)/g; most core Argo profiles reach it
+  p_surf: 20                   # surface level of the index (dbar): D is the dynamic height anomaly at p_surf relative to p_ref
+  index_test: [20, 500]        # index surface levels compared in step 03 (500: below most winter mixed layers)
   fit_years: [2000, null]      # profiles used in the fit (first, last year; null: all)
   exclude_lines: null          # hydrographic lines (CCHDO 'lines', e.g. [SR03, I08S]) left out of the fit: held-out sections
   year_ref: 2015               # reference year of the trend term (products evaluated at this year by default)
@@ -100,4 +100,5 @@ product:
   seasonal: true               # seasonal terms (false: annual-mean GEM)
   trend: true                  # trend term at the actual year (false: reference year)
   domain: true                 # NaN outside the fronts of the lookup table
+  domain_run: 2.0              # geographic domain rule: cut at the first stretch of this many degrees latitude beyond a front (also the longitude running median; manual section 5)
   bathymetry: true             # NaN below the seafloor (GEBCO, download.gebco_local)

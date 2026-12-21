@@ -1,7 +1,7 @@
 """
-GEM index: dynamic height anomaly D(p_top/p_ref)/g from profiles, and the same index from SSH (ADT).
+GEM index: dynamic height anomaly D(p_surf/p_ref)/g from profiles, and the same index from SSH (ADT).
 
-    D = dynamic_height(SA, CT, p, p_top, p_ref)            # m, one value per profile
+    D = dynamic_height(SA, CT, p, p_surf, p_ref)           # m, one value per profile
     coef = fit_index_from_adt(D, adt, doy, lon, ...)        # D = a ADT + b + seasonal harmonics, per lon window
     D_ssh = index_from_adt(coef, adt, doy, lon)
 

@@ -40,7 +40,7 @@ def one_day(cfg, lut, box, day, opt, bathy):
     adt = product.load_adt(cfg, day, day, *box, stride=opt.get('stride', 1))
     depth = product.depth_on(bathy, adt.latitude.values, adt.longitude.values) if bathy is not None else None
     return product.gem_from_adt(lut, adt, seasonal=opt.get('seasonal', True), trend=opt.get('trend', True),
-                                domain=opt.get('domain', True), depth=depth)
+                                domain=opt.get('domain', True), depth=depth, domain_run=opt.get('domain_run', 2.0))
 
 
 def main():

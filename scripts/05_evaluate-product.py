@@ -16,7 +16,6 @@ import glob
 import os
 import time
 
-import gsw
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -30,7 +29,6 @@ from oceanpy.plot.maps import south_polar_axes
 from sogem import evaluate as ev
 from sogem import fronts, gem
 
-WOA = '/g/data/av17/access-nri/OM3/woa23/woa23_{period}_{v}{month:02d}_04.nc'
 WOA_PERIODS = {'B5C2': 'WOA23 2005-2014', 'decav': 'WOA23 all years'}
 BINS = (0, 50, 100, 200, 300, 500, 800, 1000, 1500, 2000, 3000, 6000)
 
@@ -91,29 +89,6 @@ def grid_index(meta, ds):
     k = np.searchsorted(day.values, meta.time.dt.normalize().values)
     ok = ok_i & (k < len(day)) & (np.abs(lat[j] - meta.latitude.values) <= (lat[1] - lat[0]))
     return j, i, np.minimum(k, len(day) - 1), ok
-
-
-def woa_at(meta, month, period, pressure):
-    """WOA23 monthly CT, SA at the profiles (nearest 0.25° cell), interpolated to pressure; NaN below 1500 m."""
-    out = []
-    t = xr.open_dataset(WOA.format(period=period, v='t', month=month), decode_times=False)
-    s = xr.open_dataset(WOA.format(period=period, v='s', month=month), decode_times=False)
-    sel = dict(lat=xr.DataArray(meta.latitude.values, dims='p'), lon=xr.DataArray(meta.longitude.values, dims='p'))
-    T = t.t_an.isel(time=0).sel(**sel, method='nearest').values.T          # (p, depth)
-    S = s.s_an.isel(time=0).sel(**sel, method='nearest').values.T
-    z = t.depth.values
-    lat, lon = meta.latitude.values[:, None], meta.longitude.values[:, None]
-    P = gsw.p_from_z(-z[None, :], lat)
-    SA = gsw.SA_from_SP(S, P, lon, lat)
-    CT = gsw.CT_from_t(SA, T, P)
-    for X in (CT, SA):
-        Y = np.full((len(meta), len(pressure)), np.nan)
-        for n in range(len(meta)):
-            ok = np.isfinite(X[n])
-            if ok.sum() > 1:
-                Y[n] = np.interp(pressure, P[n, ok], X[n, ok], left=np.nan, right=np.nan)
-        out.append(Y)
-    return out
 
 
 def rms_by_bin(err, p, bins=BINS):
@@ -224,7 +199,7 @@ def main():
         models = {'GEM seasonal': (G['CT'], G['SA']), 'GEM static': (S[0], S[1])}
         for per, lab in WOA_PERIODS.items():
             try:
-                models[lab] = tuple(woa_at(meta, t0.month, per, p))
+                models[lab] = tuple(ev.woa_at(meta.latitude.values, meta.longitude.values, t0.month, per, p))
             except FileNotFoundError as e:
                 log(f"  {lab}: {e}")
 

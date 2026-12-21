@@ -58,7 +58,7 @@ def build_index(cfg, ds):
         CT, SA = ds.CT.values, ds.SA.values
     out = xr.Dataset(coords={c: ds[c] for c in ['time', 'longitude', 'latitude', 'source', 'platform', 'cast', 'p_bottom',
                                                  'profile_index']})
-    for pt in sorted(set(g['index_test']) | {g['index_p_top']}):
+    for pt in sorted(set(g['index_test']) | {g['p_surf']}):
         with timed(f"index D({pt}/{g['p_ref']})"):
             out[f'D{pt}'] = ('profile', index.dynamic_height(SA, CT, p, pt, g['p_ref']))
             out[f'D{pt}'].attrs = dict(units='m', long_name=f"dynamic height anomaly {pt}/{g['p_ref']} dbar / g",
@@ -150,7 +150,7 @@ def domain(g, idx, adt_fit):
     if not dom:
         idx['in_domain'] = ('profile', np.ones(idx.sizes['profile'], bool))
         return None, {}
-    pt = g['index_p_top']
+    pt = g['p_surf']
     D, lon = idx[f'D{pt}'].values, idx.longitude.values
     centres = index.lon_centres(g['lon_step'])
     fr = dom[dom['method']]                                         # the fronts of the chosen method
@@ -195,7 +195,7 @@ def main():
     ds = load_profiles(cfg)
     idx, CT, SA = build_index(cfg, ds)
     p = ds.pressure.values
-    pt = g['index_p_top']
+    pt = g['p_surf']
     adt_all = fit_adt(g, idx, pt)
     sel, dom_vars = domain(g, idx, adt_all)
     idx.to_netcdf(os.path.join(cfg['dirs']['interim'], 'gem_index.nc'))
@@ -226,7 +226,7 @@ def main():
         title='Southern Ocean GEM lookup table (seasonal upper ocean, static deep ocean)',
         version=cfg['version'], code_version=git_version(),
         created=f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%dT%H:%M:%SZ}",
-        index=f"D = dynamic height anomaly {g['index_p_top']}/{g['p_ref']} dbar / {index.G0} (m)",
+        index=f"D = dynamic height anomaly {g['p_surf']}/{g['p_ref']} dbar / {index.G0} (m)",
         profiles=', '.join(f'{k}: {v}' for k, v in src.items()), fit_years=str(g['fit_years']), exclude_lines=' '.join(g.get('exclude_lines') or []),
         argo=ds.attrs.get('argo_doi', ''), argo_gdac=ds.attrs.get('argo_gdac', ''),
         ssh='CMEMS SEALEVEL_GLO_PHY_L4_MY_008_047 / NRT_008_046 (DUACS L4, release 202411)',

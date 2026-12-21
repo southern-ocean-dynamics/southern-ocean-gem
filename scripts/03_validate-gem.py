@@ -5,7 +5,7 @@ Input:  interim/<version>/profiles.nc, gem_index.nc (step 02), processed/<versio
 Output: processed/<version>/validation/report.md + figures (*.png) + tables (*.csv)
 
   1. coverage: profiles per D bin and season, and reaching 500-2000 dbar
-  2. index test: for each index top in gem.index_test (e.g. 20 and 500 dbar): ADT -> D fit, and the amplitude of
+  2. index test: for each index surface level in gem.index_test (e.g. 20 and 500 dbar): ADT -> D fit, and the amplitude of
      the fitted seasonal cycle at 1000-1500 dbar without taper (spurious if the index is seasonally contaminated)
   3. cross-validation (whole floats/cruises left out; whole years left out): rms misfit by depth and month and
      against longitude, for the static, seasonal (joint), seasonal (residual) and seasonal-without-trend fits
@@ -68,7 +68,7 @@ def main():
     os.makedirs(outdir, exist_ok=True)
     rep = Report(os.path.join(outdir, 'report.md'))
     rep.add(f"# Southern Ocean GEM {cfg['version']}: validation", '',
-            f"Index D({g['index_p_top']}/{g['p_ref']}) dbar / g; fit years {g['fit_years']}; method {g['method']}; "
+            f"Index D({g['p_surf']}/{g['p_ref']}) dbar / g; fit years {g['fit_years']}; method {g['method']}; "
             f"longitude windows {g['lon_width']}° (deep {g['lon_width_deep']}°) every {g['lon_step']}°. "
             f"Generated {pd.Timestamp.now():%Y-%m-%d %H:%M} by scripts/03_validate-gem.py.")
 
@@ -79,7 +79,7 @@ def main():
         assert np.array_equal(prof.cast.values, idx.cast.values), "profiles.nc and gem_index.nc do not match"
         lut = xr.open_dataset(os.path.join(cfg['dirs']['processed'], 'sogem_lut.nc')).load()
         p = prof.pressure.values
-        pt = g['index_p_top']
+        pt = g['p_surf']
         D = idx[f'D{pt}'].values
         ok = np.isfinite(D) & (idx.in_domain.values if 'in_domain' in idx else True)
         # cross-validation levels: 2 dbar to 300 dbar (mixed layer), 10 dbar below, down to p_upper
@@ -125,7 +125,7 @@ def main():
 
     # ---------------------------------------------------------------------------------------------
     header("2. INDEX TEST")
-    rep.add('## 2. Index', 'For each index top: the ADT -> D fit (median over longitude windows) and the amplitude '
+    rep.add('## 2. Index', 'For each index surface level: the ADT -> D fit (median over longitude windows) and the amplitude '
             'of the annual harmonic of CT at 1000-1500 dbar fitted without taper. A seasonally contaminated '
             'index (summer and winter profiles at the same front position get different D) shows up as '
             'spurious seasonal signal at depth.')
@@ -136,18 +136,18 @@ def main():
         f = index.fit_index_from_adt(Dt[okA], a['adt'][okA], a['doy'][okA], a['longitude'][okA],
                                      step=g['lon_step'], width=g['lon_width'])
         k = (pc >= 1000) & (pc <= g['p_upper'])
-        with timed(f"  seasonal fit without taper, index top {ptt}"):
+        with timed(f"  seasonal fit without taper, index surface level {ptt}"):
             lt = gem.fit_seasonal_anomaly(Dt, a['doy'], a['year'], a['longitude'],
                                           np.concatenate([CT[:, k], SA[:, k]], 1), pc[k], method='joint',
                                           trend=g['trend'], **gem_kw(g, Dt))
         amp = np.hypot(lt.CT.sel(term='cos1'), lt.CT.sel(term='sin1'))
         amp = amp.where(lt.coverage_season >= g['min_cov_season'])
-        rows.append({'index top (dbar)': ptt, 'ADT slope a': np.nanmedian(f['coef'][:, 0]),
+        rows.append({'index surface level (dbar)': ptt, 'ADT slope a': np.nanmedian(f['coef'][:, 0]),
                      'ADT fit r2': np.nanmedian(f['r2']), 'ADT fit rms (cm)': 100 * np.nanmedian(f['rms']),
                      'seasonal ADT term (cm, annual)': 100 * np.nanmedian(np.hypot(f['coef'][:, 2], f['coef'][:, 3]) / f['coef'][:, 0]),
                      'CT annual amplitude 1000-1500 dbar (mK, median)': 1000 * float(amp.median()),
                      '(90th percentile)': 1000 * float(amp.quantile(0.9))})
-    rep.table(pd.DataFrame(rows).set_index('index top (dbar)'), 'index_test', floatfmt='.3f')
+    rep.table(pd.DataFrame(rows).set_index('index surface level (dbar)'), 'index_test', floatfmt='.3f')
 
     # ---------------------------------------------------------------------------------------------
     header("3. CROSS-VALIDATION")
