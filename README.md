@@ -9,9 +9,12 @@ capture the seasonal variability in the mixed layer and the thermocline.
 
 | Name | Institution | Interests (README item) |
 |------|-------------|-------------------------|
-| Jan Jaap Meijer | IMAS, University of Tasmania | 1.1, 1.4, 1.5 |
+| Jan Jaap Meijer | IMAS, University of Tasmania | 1.2, 1.6, 1.7 |
 
-Want to join or propose an improvement? See [CONTRIBUTING.md](CONTRIBUTING.md).
+The working group has just started and everyone working on the Southern Ocean GEM is welcome: bring your
+code, data, validation or ideas. This repository is the shared place to bring the different codes together.
+Want to join or propose an improvement? See [CONTRIBUTING.md](CONTRIBUTING.md) and pick a task in
+[issue #2](https://github.com/southern-ocean-dynamics/southern-ocean-gem/issues/2).
 
 ## Repository layout
 
@@ -22,6 +25,7 @@ notebooks/    exploration, validation and figures, named by improvement item
 docs/         method notes and design decisions
 data/         NOT in git: local mount point; see data/README.md for where data live
 figs/         figures used in this README / docs
+contrib/      existing code from working-group members, added as is, to be merged step by step
 ```
 
 ## Running the pipeline (NCI gadi)
@@ -34,6 +38,10 @@ and a python venv with `sogem` and oceanpy:
 project: ab12
 venv: /g/data/ab12/<user>/sogem_venv
 ```
+
+The method choices that are still under discussion are parameters in `params.yaml`, not fixed in the code, so
+they can be tested and changed: the domain fronts (`gem.domain`), the index levels (`gem.p_surf`, `gem.p_ref`),
+the longitude windows (`gem.lon_width`, `gem.lon_width_deep`), the seasonal and trend terms and the fit years. Run a test under your own `version` name (CONTRIBUTING.md).
 
 Each step is submitted as a PBS job from `scripts/`:
 
@@ -69,7 +77,7 @@ in 20° longitude windows. Method and choices: [docs/manual.md](docs/manual.md),
 **Independent test, March 2024.** The GEM below (`v0.1-ho2024`) is fitted to the profiles of 2000–2023
 only. Its March 2024 product is compared with the 1411 Argo and CTD profiles of that month inside the domain.
 These profiles were not used in the fit. Figures from
-[notebooks/1.1_circumpolar-month.ipynb](notebooks/1.1_circumpolar-month.ipynb), the full report from step 05.
+[notebooks/1.2_circumpolar-month.ipynb](notebooks/1.2_circumpolar-month.ipynb), the full report from step 05.
 
 ![ADT in the domain, March 2024, with the Park & Durand (2019) fronts](figs/circumpolar_domain.png)
 
@@ -108,16 +116,24 @@ climatology is still better at 0–50 dbar. Salinity follows the same pattern (S
   - bathymetry: GEBCO.
 
 ## TODO list
+
+The full task list, where you can sign up for a task, is the pinned issue
+[#2 Southern Ocean GEM tasks: sign up here](https://github.com/southern-ocean-dynamics/southern-ocean-gem/issues/2).
+
 - make Working Group with people that actively contribute and improve GEM
 - build infrastructure to separate code (GitHub) from data and make data easy accessible
 - make pipeline so that with each new version latest SSH and Argo/ CTD data is incorporated
-- 
+- geostrophic and gradient-wind velocities in the product (item 1.5; Meijer et al. 2022, 2025)
 
 ## 1. Suggested Improvements
 
 ### 1.1 Update data to present day
 
 Wyatt, Roach and Bindoff
+
+SatGEM-2 ([Wyatt et al. 2026](https://doi.org/10.1029/2025JC023852)) extends the satGEM of
+[Meijers et al. (2011)](https://doi.org/10.1175/2010JTECHO790.1) to daily full-depth temperature, salinity and
+density fields for 1993–2023.
 
 ### 1.2 Improve upper ocean temperature variability
 
@@ -142,6 +158,12 @@ Tranchant, Nelson, Wyatt, Meijer
 ### 1.5 Add geostrophic, gradient wind, vertical and ageostrophic velocities (VelaGEM)
 
 Meijer and Phillips
+
+Next on the list: geostrophic and gradient-wind velocities of the GEM fields with oceanpy `GeostrophicVelocity`
+and `GradientWindVelocity`. The dynamic height anomaly is referenced to the surface ($p_\mathrm{ref}$ = 0) and
+integrated downwards; its baroclinic shear is added to the surface geostrophic velocity from ADT
+([Meijer et al. 2022](https://doi.org/10.1175/JPO-D-21-0049.1); [Meijer et al. 2025](https://doi.org/10.1175/JPO-D-25-0016.1);
+manual, section 2).
 
 ### 1.6 Adding hotspot regions with VelaGEM (SWIR, Kerguelen Plateau, SEIR/ MR, East Antarctic Rise, Drake Passage)
 

@@ -5,15 +5,18 @@ not up front.
 
 ## Model
 
-For each pressure level p and longitude window, Conservative Temperature and Absolute Salinity are fitted as
+For each pressure level $p$ and longitude window, Conservative Temperature and Absolute Salinity are fitted as
 
-    X(p, D, t) = X0(p, D) + Σ_{k=1,2} [A_k(p, D) cos(2πk·doy/365.25) + B_k(p, D) sin(2πk·doy/365.25)]
-                 + β(p, D)·(year − 2015)
+$$
+X(p, D, t) = X_0(p, D)
+  + \sum_{k=1}^{2} \left[ A_k(p, D) \cos\frac{2\pi k\,\mathrm{doy}}{365.25} + B_k(p, D) \sin\frac{2\pi k\,\mathrm{doy}}{365.25} \right]
+  + \beta(p, D)\, \frac{\mathrm{year} - 2015}{10}
+$$
 
-- **One index D** for all terms and depths: dynamic height anomaly D(p_top/p_ref)/g, with constant g
-  (no g(lat)). p_ref is a level most core Argo profiles reach (~1900–2000 dbar, chosen from the data); never
+- **One index D** for all terms and depths: dynamic height anomaly $D(p_\mathrm{surf}/p_\mathrm{ref})/g$ at the surface level
+  $p_\mathrm{surf}$ relative to $p_\mathrm{ref}$, with constant $g$ (no $g$(lat); Sun & Watts 2001). $p_\mathrm{ref}$ is a level most core Argo profiles reach (~1900–2000 dbar, chosen from the data); never
   the deepest level of each profile, which would mix bottom depth into the index.
-  *Test*: p_top = 20 dbar vs p_top below the winter mixed layer (500 dbar). If the surface index is
+  *Test*: $p_\mathrm{surf}$ = 20 dbar vs $p_\mathrm{surf}$ below the winter mixed layer (500 dbar). If the surface index is
   contaminated by the seasonal steric cycle, a summer and a winter profile at the same front position get
   different D, and the fit shows spurious "seasonal" signal at 1000–2000 dbar; the deep-ocean harmonic
   amplitude is therefore the diagnostic for the index choice.
@@ -56,7 +59,11 @@ relation holds to both boundaries (manual, section 5).
 
 ## Index from SSH
 
-    D = a·ADT + b + Σ_{k=1,2} (c_k cos + s_k sin)(2πk·doy/365.25)     per longitude window
+$$
+D = a\, \mathrm{ADT} + b + \sum_{k=1}^{2} \left[ c_k \cos\frac{2\pi k\,\mathrm{doy}}{365.25} + s_k \sin\frac{2\pi k\,\mathrm{doy}}{365.25} \right]
+$$
+
+per longitude window,
 
 with ADT (DUACS L4, daily) interpolated to each profile's time and position. The seasonal terms remove the
 seasonal steric (and manometric) cycle of ADT that would otherwise be read as front movement. Check: the
@@ -106,7 +113,7 @@ exact for every day and ~60× smaller; `sogem.gem.evaluate(lut, D, doy, lon, yea
 - Seasonal steric height 0–p_ref at the profiles: observed, GEM at the observed D, GEM with D from ADT, and
   ADT itself, harmonics per longitude window with a fixed effect per 1° × 2° cell (so front movement and
   where profiles happen to be in each season do not alias into the seasonal cycle). At fixed D the GEM's
-  steric height 0–p_ref only varies through the top p_top dbar, so comparing the GEM per D bin with ADT
+  steric height 0–p_ref only varies through the top $p_\mathrm{surf}$ dbar, so comparing the GEM per D bin with ADT
   (as first done) is not a test.
 - Coverage tables (D × season × depth), the fronts per window (D, equivalent ADT, misclassified fraction).
 - Longitude window width: cross-validated misfit per width and against longitude.
@@ -149,3 +156,24 @@ exact for every day and ~60× smaller; `sogem.gem.evaluate(lut, D, doy, lon, yea
     (seasonal, 40° windows) 1.10 / 0.67 / 0.135 °C at 0–100 / 100–500 / 500–1500 dbar (was 1.32 / 0.74 / 0.148
     over the larger STF–SACCF domain). On the same profiles the two tables agree; the misfit rises gradually
     towards both boundaries without a jump (manual, section 5), so the domain is not narrowed.
+- **Barystatic sea level** (to do): the ADT → D residual drifts by −1.45 mm/yr because ADT includes the
+  barystatic sea-level rise; remove it with GRACE as SatGEM-2 does (Wyatt et al. 2026; manual, section 7).
+
+### Open items for the working group (December 2026)
+
+- **Longitude windows: adaptive, anisotropic mapping (Meijers et al. 2011).** satGEM mapped CT and SA by
+  Gaussian optimal interpolation on a 1/3° longitude × 0.01 dyn m grid, with length scales that grow with
+  the data density until 150 profiles are included (at most 15° of longitude), and an anisotropy of 1° of
+  longitude per 0.01 dyn m. This handles data sparsity better than one fixed window: narrow where Argo is
+  dense, wide in sparse sectors (deep ocean, 0–60°E, the Pacific sector). Here: fixed 20° (upper) and 60°
+  (deep) $\cos^2$ windows every 10°. To test: a window width per centre and depth set by a target effective
+  number of profiles (sum of weights), compared by the cross-validation of step 03.
+- **Seasonal method vs Swart et al. (2010).** Compare the seasonal GEM with the GoodHope seasonal GEM of
+  Swart et al. (2010, Fig. 5): their method, the seasonal amplitude and phase per D and depth, and the
+  held-out misfit in that sector. Step 03 already draws the seasonal CT anomaly at 0–30°E for this
+  (`seasonal_0-30E.png`).
+- **Northern limit.** SatGEM-2 stops at the 0.3 m steric SSH contour because one dynamic height maps to more
+  than one T/S profile north of it; the default here (ADT 0.60 m) goes further north for VelaGEM. Check the
+  held-out misfit between 0.30 and 0.60 m (`notebooks/wip/1.2_woce-sections.ipynb, work in progress`, per D bin).
+- **Seasonal correction, Meijers et al. (2011) style**, as a baseline for the joint fit: one seasonal curve of
+  the residuals per level to 300 dbar, the same for all D (their method, after Watts et al. 2001).

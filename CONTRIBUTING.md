@@ -22,6 +22,14 @@ Anyone working on the Southern Ocean GEM, its data or its applications is welcom
      NCI project (`$PROJECT`, or `project` in `scripts/params.local.yaml`).
    - **Without gadi:** the method, code and notebooks are documented on
      [Read the Docs](https://southern-ocean-gem.readthedocs.io); the data products will be released with a DOI.
+4. **Pick a task** in the pinned issue [#2 Southern Ocean GEM tasks: sign up here](https://github.com/southern-ocean-dynamics/southern-ocean-gem/issues/2): put your GitHub
+   handle behind it (or comment), and tick it off with a link to the pull request when done.
+
+## Bringing your own code
+
+This repository is the shared place to bring the GEM codes of different researchers together. Existing code is
+welcome as it is: add it in a pull request under `contrib/<project>/` with a short README (what it does,
+inputs, outputs, reference paper). We then merge parts of it into the shared pipeline step by step.
 
 ## Proposing an improvement
 

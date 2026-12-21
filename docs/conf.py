@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, 'src'))
 # notebooks live outside the Sphinx source folder: copy them in (git-ignored)
 _nb = os.path.join(DOCS, '_notebooks')
 shutil.rmtree(_nb, ignore_errors=True)
-shutil.copytree(os.path.join(ROOT, 'notebooks'), _nb, ignore=shutil.ignore_patterns('.ipynb_checkpoints', 'README.md'))
+shutil.copytree(os.path.join(ROOT, 'notebooks'), _nb, ignore=shutil.ignore_patterns('.ipynb_checkpoints', 'README.md', 'wip'))
 
 project = 'Southern Ocean GEM'
 author = 'Southern Ocean GEM working group'
