@@ -19,7 +19,7 @@ import pandas as pd
 import xarray as xr
 
 from config import REPO, get_config, header, log, print_config, timed
-from sogem import fronts, gem, index, ssh
+from sogem import evaluate, fronts, gem, index, ssh
 
 NCPUS = int(os.environ.get('PBS_NCPUS', 4))
 
@@ -31,6 +31,12 @@ def load_profiles(cfg):
     t = pd.DatetimeIndex(ds.time.values)
     y0, y1 = g['fit_years']
     keep = (t.year >= (y0 or 0)) & (t.year <= (y1 or 9999)) & (ds.p_bottom.values >= g['p_ref'])
+    if g.get('exclude_lines'):        # held-out test: no occupation of these hydrographic lines in the fit
+        lines = evaluate.cruises_on_lines(os.path.join(cfg['dirs']['raw'], 'cchdo', 'cruises.csv'), g['exclude_lines'])
+        expo = sorted({e for v in lines.values() for e in v})
+        out = np.isin(ds.platform.values, expo)
+        log(f"excluded {int((keep & out).sum())} profiles of {len(expo)} cruises on lines {', '.join(lines)}")
+        keep &= ~out
     ds = ds.isel(profile=np.where(keep)[0]).assign_coords(profile_index=('profile', np.where(keep)[0]))
     log(f"{path}: {int(keep.sum())} of {len(keep)} profiles in {y0}-{y1 or 'now'} reaching p_ref = {g['p_ref']} dbar")
     return ds
@@ -221,7 +227,7 @@ def main():
         version=cfg['version'], code_version=git_version(),
         created=f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%dT%H:%M:%SZ}",
         index=f"D = dynamic height anomaly {g['index_p_top']}/{g['p_ref']} dbar / {index.G0} (m)",
-        profiles=', '.join(f'{k}: {v}' for k, v in src.items()), fit_years=str(g['fit_years']),
+        profiles=', '.join(f'{k}: {v}' for k, v in src.items()), fit_years=str(g['fit_years']), exclude_lines=' '.join(g.get('exclude_lines') or []),
         argo=ds.attrs.get('argo_doi', ''), argo_gdac=ds.attrs.get('argo_gdac', ''),
         ssh='CMEMS SEALEVEL_GLO_PHY_L4_MY_008_047 / NRT_008_046 (DUACS L4, release 202411)',
         references='docs/seasonal-gem.md; https://github.com/southern-ocean-dynamics/southern-ocean-gem')

@@ -2,9 +2,11 @@
 SSH (DUACS L4 ADT) at profile times and positions.
 
 Daily fields come from two places (see scripts/00_download-data.py):
-  - an existing copy read in place (download.ssh_local: av17, one global file per day,
-    <local>/<year>/<month>/dt_global_allsat_phy_l4_<YYYYMMDD>_<production>.nc), and
-  - the downloaded files <raw>/ssh/cmems-ssh_<my|nrt>_<YYYYMMDD>-<YYYYMMDD>_s-90_n<lat>.nc (south of lat_max).
+
+- an existing copy read in place (download.ssh_local: av17, one global file per day,
+  <local>/<year>/<month>/dt_global_allsat_phy_l4_<YYYYMMDD>_<production>.nc), and
+- the downloaded files <raw>/ssh/cmems-ssh_<my|nrt>_<YYYYMMDD>-<YYYYMMDD>_s-90_n<lat>.nc (south of lat_max).
+
 The downloaded files take precedence where both exist.
 
     days = ssh_days(cfg)                                     # date -> (file, time index)

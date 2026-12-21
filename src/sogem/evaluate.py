@@ -1,18 +1,63 @@
 """
 Validation of the GEM: cross-validation, mixed-layer depth, seasonal steric height, coverage.
 
+::
+
     pred = cross_validate(fit, D, doy, year, lon, Y, pressure, groups, nfold=5, **fit_kwargs)
     table = rms_table(pred - Y, pressure, month, bins)
     h = mld(CT, SA, pressure)
     eta = steric_top(CT, SA, pressure, 20)              # steric height of the top 20 dbar per profile
     centres, coef = seasonal_by_window(y, doy, year, lon, lat)   # seasonal cycle with geographic fixed effects
+    CT, SA = woa_at(lat, lon, month, 'B5C2', pressure)    # WOA23 monthly climatology at profiles
+    expocodes = cruises_on_lines(cruises_csv, ['SR03', 'I08S'])   # CCHDO cruises occupying hydrographic lines
 """
+import gsw
 import numpy as np
 from oceanpy.obs.hydrography import mld_threshold as mld, steric_height as steric_top   # noqa: F401 (oceanpy)
 import pandas as pd
+import xarray as xr
 
 from .gem import evaluate
 from .index import harmonics, lon_centres, lon_weights
+
+
+WOA23 = '/g/data/av17/access-nri/OM3/woa23/woa23_{period}_{v}{month:02d}_04.nc'   # NCI av17 copy, 0.25°
+
+
+def woa_at(lat, lon, month, period, pressure, path=WOA23):
+    """WOA23 monthly CT, SA (profile, pressure) at the points (nearest 0.25° cell), interpolated to pressure
+    (dbar); NaN below the deepest monthly level (1500 m). period: 'B5C2' (2005-2014), 'decav' (all years)."""
+    lat, lon = np.asarray(lat, 'float64'), np.asarray(lon, 'float64')
+    t = xr.open_dataset(path.format(period=period, v='t', month=month), decode_times=False)
+    s = xr.open_dataset(path.format(period=period, v='s', month=month), decode_times=False)
+    sel = dict(lat=xr.DataArray(lat, dims='p'), lon=xr.DataArray(((lon + 180) % 360) - 180, dims='p'))
+    T = t.t_an.isel(time=0).sel(**sel, method='nearest').values.T          # (p, depth)
+    S = s.s_an.isel(time=0).sel(**sel, method='nearest').values.T
+    P = gsw.p_from_z(-t.depth.values[None, :], lat[:, None])
+    SA = gsw.SA_from_SP(S, P, lon[:, None], lat[:, None])
+    CT = gsw.CT_from_t(SA, T, P)
+    out = []
+    for X in (CT, SA):
+        Y = np.full((len(lat), len(pressure)), np.nan)
+        for n in range(len(lat)):
+            ok = np.isfinite(X[n])
+            if ok.sum() > 1:
+                Y[n] = np.interp(pressure, P[n, ok], X[n, ok], left=np.nan, right=np.nan)
+        out.append(Y)
+    return out
+
+
+def cruises_on_lines(cruises_csv, lines):
+    """Expocodes of the CCHDO cruises (cruises.csv of step 00: columns expocode, lines) that occupy any of
+    the hydrographic lines (e.g. 'SR03', 'I08S'; case-insensitive). Returns a dict line -> list of expocodes."""
+    c = pd.read_csv(cruises_csv)
+    want = {l.upper() for l in lines}
+    out = {l.upper(): [] for l in lines}
+    for expo, ls in zip(c.expocode, c.lines.fillna('')):
+        for l in str(ls).replace(';', ',').split(','):
+            if l.strip().upper() in want:
+                out[l.strip().upper()].append(expo)
+    return out
 
 
 def fold_ids(groups, nfold=5, seed=0):
