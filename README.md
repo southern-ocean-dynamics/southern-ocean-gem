@@ -10,6 +10,7 @@ capture the seasonal variability in the mixed layer and the thermocline.
 | Name | Institution | Interests (README item) |
 |------|-------------|-------------------------|
 | Jan Jaap Meijer | IMAS, University of Tasmania | 1.2, 1.6, 1.7 |
+| Christopher Roach | IMAS, University of Tasmania | 1.2, 1.6, 1.7 |
 
 The working group has just started and everyone working on the Southern Ocean GEM is welcome: bring your
 code, data, validation or ideas. This repository is the shared place to bring the different codes together.
