@@ -28,3 +28,6 @@ scripts/params.local.yaml
 
 # work in progress, not published (also skipped by docs/conf.py)
 notebooks/wip/
+
+# copyrighted papers (publisher PDFs), kept locally for reference only
+docs/papers/

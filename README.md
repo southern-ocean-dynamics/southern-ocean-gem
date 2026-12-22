@@ -56,7 +56,7 @@ bash submit.sh "00 01"       # both: step 01 starts when all downloads have succ
 |------|--------|--------|-----|
 | 00 | `00_download-data.py` | `<datadir>/raw/<source>/` | `<datadir>/raw/logs/00_download_<source>.stdout` |
 | 01 | `01_collect-profiles.py` | `<datadir>/interim/<version>/profiles.nc` | `<datadir>/interim/<version>/01_collect-profiles.stdout` |
-| 02 | `02_build-gem.py`: seasonal upper + static deep GEM, one index ([docs/seasonal-gem.md](docs/seasonal-gem.md)) | `<datadir>/processed/<version>/sogem_lut.nc`, `<datadir>/interim/<version>/gem_index.nc` | `<datadir>/processed/<version>/02_build-gem.stdout` |
+| 02 | `02_build-gem.py`: time-varying upper + static deep GEM, one index ([docs/time-varying-gem.md](docs/time-varying-gem.md)) | `<datadir>/processed/<version>/sogem_lut.nc`, `<datadir>/interim/<version>/gem_index.nc` | `<datadir>/processed/<version>/02_build-gem.stdout` |
 | 03 | `03_validate-gem.py`: cross-validation, MLD, steric height, blend check | `<datadir>/processed/<version>/validation/report.md` | `<datadir>/processed/<version>/03_validate-gem.stdout` |
 | 04 | `04_product.py`: daily CT, SA, D and geostrophic / gradient-wind velocities from ADT for the regions in `params.yaml` | `<datadir>/processed/<version>/products/<region>/` | `<datadir>/processed/<version>/04_product.stdout` |
 | 05 | `05_evaluate-product.py`: one product month against that month's profiles (GEM, WOA23), maps | `<datadir>/processed/<version>/products/<region>/evaluation_<month>/` | `<datadir>/processed/<version>/05_evaluate-product.stdout` |
@@ -72,18 +72,16 @@ Marine account (`python3 -c "import copernicusmarine; copernicusmarine.login()"`
 Daily CT and SA on 0.25° from DUACS ADT, between the southern boundary of the ACC (SB, ADT −1.11 m; Park et al. 2019)
 and ADT 0.60 m (north of the northern boundary), with a seasonal upper GEM (0–1500 dbar) and a static deep GEM
 in 20° longitude windows. Method and choices: [docs/manual.md](docs/manual.md),
-[docs/seasonal-gem.md](docs/seasonal-gem.md).
+[docs/time-varying-gem.md](docs/time-varying-gem.md).
 
 **Independent test, March 2024.** The GEM below (`v0.1-ho2024`) is fitted to the profiles of 2000–2023
 only. Its March 2024 product is compared with the 1411 Argo and CTD profiles of that month inside the domain.
 These profiles were not used in the fit. Figures from
-[notebooks/1.2_circumpolar-month.ipynb](notebooks/1.2_circumpolar-month.ipynb), the full report from step 05.
-
-![ADT in the domain, March 2024, with the Park & Durand (2019) fronts](figs/circumpolar_domain.png)
+[notebooks/1.2_circumpolar-gem.ipynb](notebooks/1.2_circumpolar-gem.ipynb), the full report from step 05.
 
 ![GEM CT at 100, 500 and 1000 dbar, March 2024 mean](figs/circumpolar_CT.png)
 
-Also: [SA](figs/circumpolar_SA.png), [mixed-layer depth](figs/circumpolar_mld.png).
+![GEM SA at 100, 500 and 1000 dbar, March 2024 mean](figs/circumpolar_SA.png)
 
 | CT rms (°C), dbar | GEM seasonal | GEM static | WOA23 March (2005–2014) |
 |---|---:|---:|---:|
@@ -99,7 +97,7 @@ seen in ADT. In the top 100 dbar the seasonal terms cut the static GEM's misfit 
 climatology is still better at 0–50 dbar. Salinity follows the same pattern (SA rms 0.07 vs 0.10 g/kg at
 300–500 dbar).
 
-![CT misfit at the independent profiles, and GEM minus WOA23](figs/circumpolar_misfit.png)
+![Residuals (observed − model) with depth at the independent profiles, GEM seasonal (blue) and WOA23 (orange): median, 25–75% (boxes), 2.5–97.5% (whiskers), one and two standard deviations (lines)](figs/circumpolar_residuals.png)
 
 ## License
 
@@ -136,8 +134,17 @@ density fields for 1993–2023.
 
 ### 1.2 Improve upper ocean temperature variability
 
-Resolve the seasonal cycle in the mixed layer and thermocline with a time-varying GEM
-(e.g. GEM lookup tables as a function of SSH *and* time of year).
+Make the GEM time-varying, in two ways:
+
+- **Monthly (seasonal) GEM:** resolve the seasonal cycle in the mixed layer and thermocline (GEM lookup tables as a
+  function of SSH *and* time of year). In v0.1: annual and semi-annual harmonics fitted jointly with the mean
+  ([manual, section 3](docs/manual.md#3-the-time-varying-gem)).
+- **Yearly (climate) GEM:** let the GEM itself change from year to year, beyond the linear trend of v0.1, to follow
+  water-mass change at fixed dynamic height (about a third of the 1993–2023 temperature trend in SatGEM-2,
+  [Wyatt et al. 2026](https://doi.org/10.1029/2025JC023852)). The main difficulty is data sparsity: before Argo
+  (2004–2005) a single year has too few profiles in most windows, so this GEM may start in the Argo era and needs
+  terms that fall back to the long-term GEM where a year is poorly sampled
+  ([docs/time-varying-gem.md](docs/time-varying-gem.md#climatological-yearly-component)).
 
 ![Figure 5 of Swart et al. 2010](figs/Fig5_Swart_etal_2010.png) \
 [Swart et al. 2010](https://doi.org/10.1029/2009JC005299)
@@ -163,9 +170,9 @@ oceanpy `GeostrophicVelocity` and `GradientWindVelocity` as in VelaGEM. The dyna
 the surface ($p_\mathrm{ref}$ = 0) and integrated downwards; its baroclinic shear is added to the surface
 geostrophic velocity from ADT
 ([Meijer et al. 2022](https://doi.org/10.1175/JPO-D-21-0049.1); [Meijer et al. 2025](https://doi.org/10.1175/JPO-D-25-0016.1);
-manual, sections 2 and 8). Rossby number and divergence of the gradient wind in the SOFE region:
-[notebooks/1.5_velocities.ipynb](notebooks/1.5_velocities.ipynb) (also circumpolar). Still to do: circumpolar velocities in
-the main product, and vertical and ageostrophic velocities (VelaGEM omega equation).
+manual, sections 2 and 8). Work in progress: diagnostics of the velocities (Rossby number and divergence of the
+gradient wind), circumpolar velocities in the main product, and vertical and ageostrophic velocities (VelaGEM
+omega equation).
 
 ### 1.6 Adding hotspot regions with VelaGEM (SWIR, Kerguelen Plateau, SEIR/ MR, East Antarctic Rise, Drake Passage)
 
