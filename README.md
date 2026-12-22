@@ -58,7 +58,7 @@ bash submit.sh "00 01"       # both: step 01 starts when all downloads have succ
 | 01 | `01_collect-profiles.py` | `<datadir>/interim/<version>/profiles.nc` | `<datadir>/interim/<version>/01_collect-profiles.stdout` |
 | 02 | `02_build-gem.py`: seasonal upper + static deep GEM, one index ([docs/seasonal-gem.md](docs/seasonal-gem.md)) | `<datadir>/processed/<version>/sogem_lut.nc`, `<datadir>/interim/<version>/gem_index.nc` | `<datadir>/processed/<version>/02_build-gem.stdout` |
 | 03 | `03_validate-gem.py`: cross-validation, MLD, steric height, blend check | `<datadir>/processed/<version>/validation/report.md` | `<datadir>/processed/<version>/03_validate-gem.stdout` |
-| 04 | `04_product.py`: daily CT, SA, D from ADT for the regions in `params.yaml` (velocities: to do) | `<datadir>/processed/<version>/products/<region>/` | `<datadir>/processed/<version>/04_product.stdout` |
+| 04 | `04_product.py`: daily CT, SA, D and geostrophic / gradient-wind velocities from ADT for the regions in `params.yaml` | `<datadir>/processed/<version>/products/<region>/` | `<datadir>/processed/<version>/04_product.stdout` |
 | 05 | `05_evaluate-product.py`: one product month against that month's profiles (GEM, WOA23), maps | `<datadir>/processed/<version>/products/<region>/evaluation_<month>/` | `<datadir>/processed/<version>/05_evaluate-product.stdout` |
 
 Theory, methods and the `sogem` functions: [docs/manual.md](docs/manual.md).
@@ -123,7 +123,6 @@ The full task list, where you can sign up for a task, is the pinned issue
 - make Working Group with people that actively contribute and improve GEM
 - build infrastructure to separate code (GitHub) from data and make data easy accessible
 - make pipeline so that with each new version latest SSH and Argo/ CTD data is incorporated
-- geostrophic and gradient-wind velocities in the product (item 1.5; Meijer et al. 2022, 2025)
 
 ## 1. Suggested Improvements
 
@@ -159,11 +158,14 @@ Tranchant, Nelson, Wyatt, Meijer
 
 Meijer and Phillips
 
-Next on the list: geostrophic and gradient-wind velocities of the GEM fields with oceanpy `GeostrophicVelocity`
-and `GradientWindVelocity`. The dynamic height anomaly is referenced to the surface ($p_\mathrm{ref}$ = 0) and
-integrated downwards; its baroclinic shear is added to the surface geostrophic velocity from ADT
+Geostrophic (`ug`, `vg`) and gradient-wind (`ugw`, `vgw`) velocities are now in the step 04 products, computed with
+oceanpy `GeostrophicVelocity` and `GradientWindVelocity` as in VelaGEM. The dynamic height anomaly is referenced to
+the surface ($p_\mathrm{ref}$ = 0) and integrated downwards; its baroclinic shear is added to the surface
+geostrophic velocity from ADT
 ([Meijer et al. 2022](https://doi.org/10.1175/JPO-D-21-0049.1); [Meijer et al. 2025](https://doi.org/10.1175/JPO-D-25-0016.1);
-manual, section 2).
+manual, sections 2 and 8). Rossby number and divergence of the gradient wind in the SOFE region:
+[notebooks/1.5_velocities.ipynb](notebooks/1.5_velocities.ipynb) (also circumpolar). Still to do: circumpolar velocities in
+the main product, and vertical and ageostrophic velocities (VelaGEM omega equation).
 
 ### 1.6 Adding hotspot regions with VelaGEM (SWIR, Kerguelen Plateau, SEIR/ MR, East Antarctic Rise, Drake Passage)
 

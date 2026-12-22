@@ -177,3 +177,5 @@ exact for every day and ~60× smaller; `sogem.gem.evaluate(lut, D, doy, lon, yea
   held-out misfit between 0.30 and 0.60 m (`notebooks/wip/1.2_woce-sections.ipynb, work in progress`, per D bin).
 - **Seasonal correction, Meijers et al. (2011) style**, as a baseline for the joint fit: one seasonal curve of
   the residuals per level to 300 dbar, the same for all D (their method, after Watts et al. 2001).
+- **Circumpolar product with velocities.** The main product makes the SOFE and GoodHope regions only; add a
+  circumpolar region (0.25°) with velocities to `product.run_regions` (about 15 GB per month with velocities).

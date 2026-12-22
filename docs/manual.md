@@ -82,7 +82,7 @@ $$
 $$
 
 (`gsw.geo_strf_dyn_height`, in m² s⁻²): $D = \Delta D(p_\mathrm{surf};\, p_\mathrm{ref})/g$. The geostrophic and
-gradient-wind velocities of the GEM fields (to do; oceanpy `GeostrophicVelocity`, `GradientWindVelocity`) use the
+gradient-wind velocities of the GEM fields (section 8; oceanpy `GeostrophicVelocity`, `GradientWindVelocity`) use the
 same quantity with the reference at the surface, $p_\mathrm{ref} = 0$, so that $\Delta D(p;\, 0)$ is integrated
 downwards from the sea surface. Its horizontal gradient gives the baroclinic shear relative to the surface,
 which is added to the surface geostrophic velocity from ADT; the gradient-wind velocity corrects the
@@ -375,6 +375,40 @@ For a point (longitude $\lambda$, latitude $\varphi$) on day $t$:
 `sogem.gem.evaluate` does step 3 for any set of points. `sogem.product.gem_from_adt` does all three on an ADT
 field. Step 04 writes regional products from the daily DUACS fields.
 
+**Velocities** (`sogem.product.velocities`, `product.velocities` in `params.yaml`). As in Meijers et al. (2011,
+their Eq. 5) and VelaGEM (Meijer et al. 2022, 2025), the absolute geostrophic velocity at each level is the
+surface geostrophic velocity from ADT ($\eta$) plus the baroclinic shear of the GEM fields relative to the
+surface. With the dynamic height anomaly referenced to the surface, $\Delta D(p;\,0)$ (section 2; oceanpy
+`dyn_hght_anomaly` with `p_ref=0`, i.e. `gsw.geo_strf_dyn_height`), the geopotential stream function is
+
+$$
+\Phi(p) = g\,\eta + \Delta D(p;\,0), \qquad
+u_g = -\frac{1}{f}\frac{\partial \Phi}{\partial y}, \qquad v_g = \frac{1}{f}\frac{\partial \Phi}{\partial x}
+$$
+
+with $f$ the Coriolis parameter and the gradients on the WGS84 ellipsoid (oceanpy `Grid`, `GeostrophicVelocity`
+in combined mode; Pond & Pickard 1983). The gradient-wind velocity corrects the geostrophic speed $V_g$ for the
+curvature $\kappa$ of the streamlines (Holton 2004), along the same direction:
+
+$$
+V_{gw} = \frac{2\,V_g}{1 + \sqrt{1 + 4\,V_g\,\kappa / f}}
+$$
+
+the regular root of $\kappa V^2 + f V = f V_g$, equal to $V_g$ where $\kappa = 0$ and set to $V_g$ where the
+root is not real (very tight anticyclones; oceanpy `GradientWindVelocity`). The products hold `ug`, `vg`
+(geostrophic) and `ugw`, `vgw` (gradient wind), NaN where CT is NaN. Velocities need wet neighbours for the
+gradients, so cells next to the seafloor and the domain edge are NaN (at 4000 dbar about 30% of the wet points in
+the SOFE region). The region edges use one-sided differences; a circumpolar grid (360° of longitude) is padded
+periodically, so the velocities are continuous across 180°. `velocities(ds, pressure=[...])` returns only some
+levels (ΔD still integrates the full column), which keeps a circumpolar day at 0.25° to about 7 GB of memory.
+To do: a circumpolar region with velocities in the main product (`product.run_regions`); so far only the
+notebook computes them, from the held-out March 2024 fields.
+`notebooks/1.5_velocities.ipynb` maps the Rossby number of the curvature correction,
+$Ro \sim |\mathbf{u}_{gw} - \mathbf{u}_g| / |\mathbf{u}_{gw}|$ (Meijer et al. 2022), and the horizontal divergence of the
+gradient-wind velocity (oceanpy `Grid.divergence`); both are largest in the meanders, $|Ro| \sim 0.1$ near the
+surface (95th percentile 0.09 at 100 dbar, 0.04 at 1000 dbar). The divergence has grid-scale noise across the jets
+(open question: smoothing, `product.velocity_smooth`).
+
 ## 9. Validation
 
 `scripts/03_validate-gem.py` writes `validation/report.md` with:
@@ -420,7 +454,7 @@ shows the merged parameters; each job stores that copy next to its logs.
 | 01 | `01_collect-profiles.py` | QC, CT/SA (TEOS-10), 2 dbar grid to 2000 dbar (10 dbar below), gap rules, duplicates → `profiles.nc` |
 | 02 | `02_build-gem.py` | index D, ADT at the profiles, fronts and domain, ADT → D fit, upper seasonal + deep static GEM, blend → `sogem_lut.nc` |
 | 03 | `03_validate-gem.py` | validation report (section 9) |
-| 04 | `04_product.py` | daily CT, SA, D from ADT for the regions in `params.yaml` (`product.regions`, `run_regions`) → `products/<region>/sogem_<region>_<YYYY-MM>.nc` |
+| 04 | `04_product.py` | daily CT, SA, D and the velocities ug, vg, ugw, vgw from ADT for the regions in `params.yaml` (`product.regions`, `run_regions`, `velocities`) → `products/<region>/sogem_<region>_<YYYY-MM>.nc` |
 | 05 | `05_evaluate-product.py` | a product month against the profiles of that month (GEM seasonal, GEM static, WOA23), circumpolar maps, ship sections → `products/<region>/evaluation_<month>/report.md`; also `mean_<month>.nc` (monthly mean CT, SA, D, ADT, MLD and the domain fronts) and `profiles_<month>.nc` (rms misfit per profile, model and pressure bin) for notebooks |
 
 Step 04 for a single region and period:
@@ -504,6 +538,7 @@ All functions take plain numpy arrays (profile × pressure for profile data), ex
 | `load_adt(cfg, start, end, west, east, south, north, stride=1)` | daily ADT and flag_ice for a region (west > east crosses the date line) |
 | `gem_from_adt(lut, adt, pressure=None, seasonal=True, trend=True, domain=True, depth=None)` | CT, SA (time, pressure, latitude, longitude) and D from any ADT DataArray; `depth`: NaN below the seafloor |
 | `bathymetry_grid(gebco, lat_max, cache)`, `depth_on(bathy, lat, lon)` | GEBCO mean depth per 0.125° cell (cached), and at grid points |
+| `velocities(ds, variables=('ug', 'vg', 'ugw', 'vgw'), smooth=None, pressure=None)` | geostrophic and gradient-wind velocities of a `gem_from_adt` dataset (oceanpy; section 8) |
 
 ### `sogem.evaluate`: validation
 

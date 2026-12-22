@@ -8,6 +8,15 @@ lookup table (sogem.gem). Used by scripts/04_product.py and by other code (e.g. 
 
 gem_from_adt takes any ADT DataArray with dims (time, latitude, longitude) and a datetime time coordinate,
 so it also works on ADT that was read or regridded elsewhere.
+
+    ds = velocities(ds)              # + geostrophic (ug, vg) and gradient-wind (ugw, vgw) velocities
+
+velocities uses oceanpy as VelaGEM does (velagem/src/03_gradient-wind.py): the dynamic height anomaly of the GEM
+fields referenced to the surface (oceanpy dyn_hght_anomaly, p_ref = 0) gives the baroclinic shear, which is
+added to the surface geostrophic velocity from ADT (oceanpy GeostrophicVelocity, combined mode); the
+gradient-wind velocity corrects it for the curvature of the streamlines (GradientWindVelocity; Holton 2004).
+References: Meijers et al. (2011, JTECH 28, 548-568); Meijer et al. (2022, JPO 52, 1073-1089; 2025, JPO 55,
+2377-2399).
 """
 import os
 
@@ -167,3 +176,53 @@ def gem_from_adt(lut, adt, pressure=None, flag_ice=None, seasonal=True, trend=Tr
                            f"(code {lut.attrs.get('code_version', '')})",
                     seasonal=str(seasonal), trend=str(trend), domain=str(domain))
     return ds
+
+
+VELOCITIES = ('ug', 'vg', 'ugw', 'vgw')
+
+
+def velocities(ds, variables=VELOCITIES, smooth=None, pressure=None):
+    """ds (from gem_from_adt: CT, SA (time, pressure, latitude, longitude) and adt) with geostrophic (ug, vg) and
+    gradient-wind (ugw, vgw) velocities (m/s) added, NaN where CT is NaN (outside the domain, below the seafloor).
+
+    Geostrophic: surface velocity from ADT plus the baroclinic shear of the dynamic height anomaly referenced to
+    the surface, deltaD(p; 0) (oceanpy.obs.velocity.dyn_hght_anomaly with p_ref = 0, i.e.
+    gsw.geo_strf_dyn_height). Gradient wind: the geostrophic speed corrected for the curvature of the streamlines
+    (oceanpy GradientWindVelocity). smooth: passed to oceanpy's StreamFunction (None: no smoothing). Gradients on
+    the WGS84 ellipsoid; the edges of a region use one-sided differences, a circumpolar grid (longitudes covering
+    360°) is padded periodically so the gradients are continuous across its seam. pressure: return the velocities
+    on these levels (and 0 dbar) only (deltaD still integrates the full column; saves memory for maps), as a new
+    dataset with the velocities and adt."""
+    import contextlib
+    import io
+    import oceanpy as op
+    from oceanpy.obs.velocity import dyn_hght_anomaly
+    from .var_attrs import cf_attrs
+    lon = ds['longitude'].values
+    dlon = float(np.median(np.diff(lon)))
+    npad = 4 if lon[-1] - lon[0] + dlon > 360 - 1e-6 else 0              # circumpolar: wrap a few columns
+    full = ds
+    if npad:
+        west = ds.isel(longitude=slice(-npad, None)).assign_coords(longitude=lon[-npad:] - 360)
+        east = ds.isel(longitude=slice(0, npad)).assign_coords(longitude=lon[:npad] + 360)
+        ds = xr.concat([west, ds, east], 'longitude', data_vars='minimal', coords='minimal', compat='override')
+    dims = ds['CT'].dims
+    with contextlib.redirect_stdout(io.StringIO()):                     # dyn_hght_anomaly prints its p_ref
+        deltaD = dyn_hght_anomaly(ds, variables=('CT', 'SA', 'pressure'),
+                                  coordinates=('longitude', 'latitude', 'pressure'), p_ref=0).deltaD
+    deltaD = deltaD.transpose(*dims)
+    if pressure is not None:
+        # the shear is referenced to the shallowest level given (oceanpy combined mode), so keep the surface
+        sel = dict(pressure=np.union1d([0.0], np.asarray(pressure, 'float64')))
+        deltaD = deltaD.sel(sel)
+        ds = ds.sel(sel)
+        full = full.sel(sel)[['adt']]
+    grid = op.Grid({'X': 'longitude', 'Y': 'latitude'}, proj='wgs84')
+    gw = op.GradientWindVelocity(grid, adt=ds['adt'], deltaD=deltaD, smooth=smooth)
+    out = {**gw.geostrophic.compute(verbose=False)[['ug', 'vg']], **gw.compute(verbose=False)[['ugw', 'vgw']]}
+    wet = np.isfinite(ds['CT'])
+    for v in variables:
+        x = out[v].transpose(*ds['CT'].dims).where(wet).astype('float32')
+        full[v] = x.isel(longitude=slice(npad, x.sizes['longitude'] - npad)).assign_coords(longitude=lon) if npad else x
+        full[v].attrs = cf_attrs(v)
+    return full

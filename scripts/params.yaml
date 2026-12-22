@@ -102,3 +102,5 @@ product:
   domain: true                 # NaN outside the fronts of the lookup table
   domain_run: 2.0              # geographic domain rule: cut at the first stretch of this many degrees latitude beyond a front (also the longitude running median; manual section 5)
   bathymetry: true             # NaN below the seafloor (GEBCO, download.gebco_local)
+  velocities: [ug, vg, ugw, vgw]   # geostrophic (ug, vg) and gradient-wind (ugw, vgw) velocities from ADT + GEM (oceanpy); null: none
+  velocity_smooth: null        # smoothing of the stream functions before differentiating (oceanpy StreamFunction smooth); null: none

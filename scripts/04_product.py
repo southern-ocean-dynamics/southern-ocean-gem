@@ -1,6 +1,7 @@
 """
 Step 04: GEM fields from daily SSH for regions: ADT -> D -> CT, SA (time, pressure, latitude, longitude),
-NaN outside the fronts of the lookup table and below the seafloor (GEBCO).
+NaN outside the fronts of the lookup table and below the seafloor (GEBCO), and (product.velocities) the
+geostrophic and gradient-wind velocities ug, vg, ugw, vgw (sogem.product.velocities, with oceanpy).
 
 Input:  <datadir>/processed/<version>/sogem_lut.nc (step 02), daily ADT (av17 copy + raw/ssh downloads), GEBCO
 Output: <datadir>/processed/<version>/products/<region>/sogem_<region>_<YYYY-MM>.nc, one file per month
@@ -39,8 +40,11 @@ def one_day(cfg, lut, box, day, opt, bathy):
     workers crashed HDF5 (segmentation fault)."""
     adt = product.load_adt(cfg, day, day, *box, stride=opt.get('stride', 1))
     depth = product.depth_on(bathy, adt.latitude.values, adt.longitude.values) if bathy is not None else None
-    return product.gem_from_adt(lut, adt, seasonal=opt.get('seasonal', True), trend=opt.get('trend', True),
-                                domain=opt.get('domain', True), depth=depth, domain_run=opt.get('domain_run', 2.0))
+    ds = product.gem_from_adt(lut, adt, seasonal=opt.get('seasonal', True), trend=opt.get('trend', True),
+                              domain=opt.get('domain', True), depth=depth, domain_run=opt.get('domain_run', 2.0))
+    if opt.get('velocities'):
+        ds = product.velocities(ds, opt['velocities'], smooth=opt.get('velocity_smooth'))
+    return ds
 
 
 def main():
@@ -96,9 +100,9 @@ def main():
                 ds.attrs.update(region=name, bbox_west_east_south_north=str(list(box)), version=cfg['version'],
                                 created=f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%dT%H:%M:%SZ}")
                 out = os.path.join(outdir, f"sogem_{name}_{m:%Y-%m}.nc")
-                enc = {v: {'zlib': True, 'complevel': 1} for v in ('CT', 'SA', 'D', 'adt')}
-                enc.update({v: {'zlib': True, 'complevel': 1, 'chunksizes': (1, 1) + ds[v].shape[2:]}
-                            for v in ('CT', 'SA')})
+                vol = [v for v in ('CT', 'SA') + product.VELOCITIES if v in ds]        # (time, pressure, lat, lon)
+                enc = {v: {'zlib': True, 'complevel': 1} for v in vol + ['D', 'adt']}
+                enc.update({v: {'zlib': True, 'complevel': 1, 'chunksizes': (1, 1) + ds[v].shape[2:]} for v in vol})
                 ds.to_netcdf(out + '.part', encoding=enc)
                 os.replace(out + '.part', out)
             nG = int(np.isfinite(ds.CT.sel(pressure=100, method='nearest')).sum())
