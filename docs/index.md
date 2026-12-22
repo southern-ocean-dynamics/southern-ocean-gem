@@ -34,5 +34,5 @@ notebooks
 :maxdepth: 1
 :caption: Development notes
 
-seasonal-gem
+time-varying-gem
 ```

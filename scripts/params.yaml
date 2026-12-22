@@ -88,15 +88,21 @@ gem:
 
 # --- step 04: GEM fields from SSH (sogem.product) ----------------------------------------------------
 product:
-  regions:                     # name: [west, east, south, north] (degrees); west > east crosses the date line
+  regions:                     # name: [west, east, south, north] (degrees; west > east crosses the date line), or
+                               # {bbox: [...], <option>: ...} with options that override the ones below for this region
     sofe: [135, 165, -60, -45]       # south of Tasmania (VelaGEM DEFLECT/SOFE)
     goodhope: [0, 30, -60, -35]      # GoodHope line (Swart et al. 2010)
-    circumpolar: [-180, 180, -70, -30]   # run with --region circumpolar --stride 2 (0.25°) for a test month
+    circumpolar:                     # 0.25°, coarser levels (96 instead of 281) and fewer days in parallel (memory)
+      bbox: [-180, 180, -70, -30]
+      stride: 2
+      pressure: [[0, 500, 20], [500, 2000, 50], [2000, 6000, 100]]
+      n_jobs: 8
   run_regions: [sofe, goodhope]   # regions made by step 04 (null: all)
   start: '2024-01-01'
   end: '2024-12-31'
   pressure: [[0, 2000, 10], [2000, 6000, 50]]   # output levels [start, stop, step] (dbar, levels of the table); null: all
   stride: 1                    # every stride-th ADT grid point (1: 0.125°, 4: 0.5°)
+  n_jobs: null                 # days computed in parallel (null: all CPUs of the job); fewer for large regions (memory)
   seasonal: true               # seasonal terms (false: annual-mean GEM)
   trend: true                  # trend term at the actual year (false: reference year)
   domain: true                 # NaN outside the fronts of the lookup table

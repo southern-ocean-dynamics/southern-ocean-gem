@@ -1,6 +1,6 @@
 """
 Step 02: build the GEM lookup table (seasonal upper GEM + static deep GEM, one index). Design:
-docs/seasonal-gem.md.
+docs/time-varying-gem.md.
 
 Input:  <datadir>/interim/<version>/profiles.nc (step 01), daily ADT (av17 copy + raw/ssh downloads)
 Output: <datadir>/interim/<version>/gem_index.nc   per profile: D for every index in gem.index_test, ADT and
@@ -230,7 +230,7 @@ def main():
         profiles=', '.join(f'{k}: {v}' for k, v in src.items()), fit_years=str(g['fit_years']), exclude_lines=' '.join(g.get('exclude_lines') or []),
         argo=ds.attrs.get('argo_doi', ''), argo_gdac=ds.attrs.get('argo_gdac', ''),
         ssh='CMEMS SEALEVEL_GLO_PHY_L4_MY_008_047 / NRT_008_046 (DUACS L4, release 202411)',
-        references='docs/seasonal-gem.md; https://github.com/southern-ocean-dynamics/southern-ocean-gem')
+        references='docs/time-varying-gem.md; https://github.com/southern-ocean-dynamics/southern-ocean-gem')
     out = os.path.join(cfg['dirs']['processed'], 'sogem_lut.nc')
     enc = {v: {'zlib': True, 'complevel': 1} for v in ['CT', 'SA', 'coverage', 'coverage_season', 'deep_filled'] if v in lut}
     lut.to_netcdf(out + '.part', encoding=enc)

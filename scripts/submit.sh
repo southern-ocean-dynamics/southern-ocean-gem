@@ -5,6 +5,7 @@
 #   bash submit.sh 01                 # collect profiles (compute node)
 #   bash submit.sh "00 01"            # downloads, then step 01 once all downloads have succeeded
 #   WALLTIME=12:00:00 bash submit.sh 01
+#   NCPUS=7 MEM=63GB WALLTIME=0:45:00 bash submit.sh 05    # smaller job (resources of job-run.sh by default)
 #   AFTER=123.gadi-pbs:124.gadi-pbs bash submit.sh "01 02 03"   # start after these jobs have succeeded
 #   SOGEM_PARAMS=/path/to/params.yaml bash submit.sh 01     # another parameter file
 #   SOGEM_PARAMS=$PWD/params_holdout-2024.yaml bash submit.sh "02 04 05"   # held-out test (base: params.yaml)
@@ -48,7 +49,7 @@ RUN_STEPS=$(echo " $STEPS " | sed 's/ 00 / /g' | xargs || true)
 if [ -n "$RUN_STEPS" ]; then
     mkdir -p "$INTERIM"
     cfg dump > "$INTERIM/params_$STAMP.yaml"
-    id=$(qsub -P "$PROJECT" -l storage="$STORAGE" -N "sogem-$VERSION" ${WALLTIME:+-l walltime=$WALLTIME} $DEPEND \
+    id=$(qsub -P "$PROJECT" -l storage="$STORAGE" -N "sogem-$VERSION" ${WALLTIME:+-l walltime=$WALLTIME} ${NCPUS:+-l ncpus=$NCPUS} ${MEM:+-l mem=$MEM} $DEPEND \
               -o "$INTERIM/" -e "$INTERIM/" \
               -v STEPS="$RUN_STEPS",SOGEM_PARAMS="$INTERIM/params_$STAMP.yaml" job-run.sh)
     echo "steps $RUN_STEPS: $id   logs: $INTERIM/<step>.stdout${DEPEND:+ (starts after the downloads)}"

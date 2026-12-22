@@ -2,13 +2,13 @@
 
 This manual describes the theory behind the Southern Ocean GEM, how the pipeline builds it, and the functions
 in the `sogem` package. Design decisions and the tests behind them are in
-[seasonal-gem.md](seasonal-gem.md); the validation of a version is in
+[time-varying-gem.md](time-varying-gem.md); the validation of a version is in
 `<datadir>/processed/<version>/validation/report.md`.
 
 Contents
 1. [What a GEM is](#1-what-a-gem-is)
 2. [The index](#2-the-index-dynamic-height-d)
-3. [The seasonal GEM](#3-the-seasonal-gem)
+3. [The time-varying GEM](#3-the-time-varying-gem)
 4. [Longitude dependence](#4-longitude-dependence)
 5. [Domain: between two fronts](#5-domain-between-two-fronts)
 6. [Deep ocean](#6-deep-ocean)
@@ -91,10 +91,12 @@ the regional SatGEM-2 is also in gradient-wind balance (Wyatt et al. 2025). The 
 $p_\mathrm{surf}$ (the level at which it is evaluated) and $p_\mathrm{ref}$ (the level it is relative to), the same
 names as in the velocity calculation and in VelaGEM.
 
-## 3. The seasonal GEM
+## 3. The time-varying GEM
 
 For each longitude window (section 4) and each pressure level $p$, CT and SA (written $X$) are modelled as the
-classic, static GEM $X_0$ (Sun & Watts 2001) plus seasonal harmonics and a trend:
+classic, static GEM $X_0$ (Sun & Watts 2001) plus two time-varying components: a seasonal (monthly) component,
+annual and semi-annual harmonics of the day of year, and a climatological (yearly) component, in v0.1 a linear
+trend (design and open items: `docs/time-varying-gem.md`):
 
 $$
 X(p; D, t) = X_0(p, D)
@@ -107,7 +109,9 @@ $$
   absorbed into the mean or the seasonal terms. SatGEM-2 keeps a static GEM, but its residuals at fixed $D$
   have significant trends ("water-mass change"), about 35% of the total CT trend for 1993–2023, largest in
   the top 500 dbar in the SAMW and AAIW layers, with about 0.04 °C per decade below 1000 dbar (Wyatt et al.
-  2026, their section 4.1 and Fig. 4). That is the part $\beta$ represents here.
+  2026, their section 4.1 and Fig. 4). That is the part $\beta$ represents here. A linear trend is the simplest
+  form of it; a GEM that varies from year to year (a yearly climate GEM) is an open item
+  (`docs/time-varying-gem.md`).
 - **Splines in D.** Each coefficient is a cubic B-spline in D with equally spaced knots (30 segments over
   the D range):
   $X_0(p, D) = \sum_j c_j(p)\, \mathcal{B}_j(D)$. The model is linear in the coefficients $c$, so the fit is weighted
@@ -402,10 +406,13 @@ the SOFE region). The region edges use one-sided differences; a circumpolar grid
 periodically, so the velocities are continuous across 180°. `velocities(ds, pressure=[...])` returns only some
 levels (ΔD still integrates the full column), which keeps a circumpolar day at 0.25° to about 7 GB of memory.
 To do: a circumpolar region with velocities in the main product (`product.run_regions`); so far only the
-notebook computes them, from the held-out March 2024 fields.
-`notebooks/1.5_velocities.ipynb` maps the Rossby number of the curvature correction,
+notebook computes them, from the held-out March 2024 fields. The `circumpolar` region in `params.yaml` is set up
+for it: 0.25°, 96 levels (20 dbar to 500, 50 dbar to 2000, 100 dbar to 6000, instead of 281) and 8 days in
+parallel. `gsw.geo_strf_dyn_height` interpolates each column to 1 dbar before integrating, so the coarse levels
+change the velocities by at most 3 mm/s (SOFE, 2024-03-10, at 200, 1000 and 2500 dbar).
+Work in progress (notebook not yet published): the Rossby number of the curvature correction,
 $Ro \sim |\mathbf{u}_{gw} - \mathbf{u}_g| / |\mathbf{u}_{gw}|$ (Meijer et al. 2022), and the horizontal divergence of the
-gradient-wind velocity (oceanpy `Grid.divergence`); both are largest in the meanders, $|Ro| \sim 0.1$ near the
+gradient-wind velocity (oceanpy `Grid.divergence`) are largest in the meanders, $|Ro| \sim 0.1$ near the
 surface (95th percentile 0.09 at 100 dbar, 0.04 at 1000 dbar). The divergence has grid-scale noise across the jets
 (open question: smoothing, `product.velocity_smooth`).
 
@@ -454,8 +461,8 @@ shows the merged parameters; each job stores that copy next to its logs.
 | 01 | `01_collect-profiles.py` | QC, CT/SA (TEOS-10), 2 dbar grid to 2000 dbar (10 dbar below), gap rules, duplicates → `profiles.nc` |
 | 02 | `02_build-gem.py` | index D, ADT at the profiles, fronts and domain, ADT → D fit, upper seasonal + deep static GEM, blend → `sogem_lut.nc` |
 | 03 | `03_validate-gem.py` | validation report (section 9) |
-| 04 | `04_product.py` | daily CT, SA, D and the velocities ug, vg, ugw, vgw from ADT for the regions in `params.yaml` (`product.regions`, `run_regions`, `velocities`) → `products/<region>/sogem_<region>_<YYYY-MM>.nc` |
-| 05 | `05_evaluate-product.py` | a product month against the profiles of that month (GEM seasonal, GEM static, WOA23), circumpolar maps, ship sections → `products/<region>/evaluation_<month>/report.md`; also `mean_<month>.nc` (monthly mean CT, SA, D, ADT, MLD and the domain fronts) and `profiles_<month>.nc` (rms misfit per profile, model and pressure bin) for notebooks |
+| 04 | `04_product.py` | daily CT, SA, D and the velocities ug, vg, ugw, vgw from ADT for the regions in `params.yaml` (`product.regions`, `run_regions`, `velocities`; a region can override the product options, e.g. `stride`, `pressure`, `n_jobs`) → `products/<region>/sogem_<region>_<YYYY-MM>.nc` |
+| 05 | `05_evaluate-product.py` | a product month against the profiles of that month (GEM seasonal, GEM static, WOA23), circumpolar maps, ship sections → `products/<region>/evaluation_<month>/report.md`; also `mean_<month>.nc` (monthly mean CT, SA, D, ADT, MLD and the domain fronts) and `profiles_<month>.nc` (rms misfit per profile, model and pressure bin, and observed and modelled CT, SA per level) for notebooks |
 
 Step 04 for a single region and period:
 
@@ -478,7 +485,7 @@ this GEM, the in-sample GEM, the GEM at the casts' own D (no ADT error) and WOA2
 
     SOGEM_PARAMS=$PWD/params_holdout-sections.yaml bash submit.sh 02
 
-The circumpolar figures of the README are made by `notebooks/1.2_circumpolar-month.ipynb` from the step 05
+The circumpolar figures of the README are made by `notebooks/1.2_circumpolar-gem.ipynb` from the step 05
 output of this held-out run (`mean_<month>.nc`, `profiles_<month>.nc`, `rms_CT.csv`, `rms_SA.csv`), with the
 Park & Durand (2019) front lines; it writes `figs/circumpolar_*.png`.
 
@@ -595,7 +602,7 @@ checkout, or the `oceanpy` dependency in `pyproject.toml`).
 | oceanpy | Functions | Used in sogem as |
 |---|---|---|
 | `obs/hydrography.py` | `dynamic_height` (numpy, fixed p_surf/p_ref, constant g = `G0`), `steric_height` (top layer, filled upwards), `mld_threshold` (de Boyer Montégut et al. 2004), `front_criterion` (Orsi et al. 1995 criteria), `best_split` (value that best separates two classes) | `index.dynamic_height`, `index.G0`, `evaluate.steric_top`, `evaluate.mld`, `fronts.criterion_values`, `fronts.split_D` |
-| `plot/maps.py` | `south_polar_axes` (circular South Polar Stereographic cartopy map) | step 05 maps, `notebooks/1.2_circumpolar-month.ipynb` |
+| `plot/maps.py` | `south_polar_axes` (circular South Polar Stereographic cartopy map) | step 05 maps, `notebooks/1.2_circumpolar-gem.ipynb` |
 
 The sogem names are kept as aliases, so existing scripts and notebooks still work. oceanpy imports its
 modules lazily (on first use), so the joblib workers of the pipeline only import the few oceanpy modules

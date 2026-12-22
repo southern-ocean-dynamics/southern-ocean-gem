@@ -60,8 +60,6 @@ def main():
     t_start = time.time()
     cfg = get_config()
     opt = dict(cfg['product'])
-    if args.stride:
-        opt['stride'] = args.stride
     header(f"Southern Ocean GEM | step 04: GEM fields from SSH | version {cfg['version']}")
     print_config(cfg, ['product'])
     regions = {args.name: args.bbox} if args.bbox else \
@@ -70,12 +68,10 @@ def main():
     start, end = args.start or opt['start'], args.end or opt['end']
     lut_path = os.path.join(cfg['dirs']['processed'], 'sogem_lut.nc')
     with xr.open_dataset(lut_path) as f:
-        pressure = pressure_levels(opt.get('pressure'), f)
         keep = [v for v in ('CT', 'SA', 'adt_coef', 'front_D') if v in f]
-        lut = f[keep].sel(pressure=pressure).load()
-        lut.attrs = dict(f.attrs)
-    log(f"{len(pressure)} pressure levels {pressure[0]:g}-{pressure[-1]:g} dbar, {start} to {end}, "
-        f"stride {opt.get('stride', 1)}")
+        lut_all = f[keep].load()
+        lut_all.attrs = dict(f.attrs)
+    log(f"{start} to {end}")
 
     bathy = None
     gebco = cfg.get('download', {}).get('gebco_local')
@@ -87,15 +83,26 @@ def main():
             b.close()
 
     months = pd.date_range(pd.Timestamp(start).to_period('M').to_timestamp(), end, freq='MS')
-    for name, box in regions.items():
+    for name, spec in regions.items():
+        # a region is [west, east, south, north], or a dict with 'bbox' and options that override product.*
+        # for this region (e.g. stride, pressure, velocities, n_jobs); --stride on the command line wins
+        ropt = dict(opt, **{k: v for k, v in spec.items() if k != 'bbox'}) if isinstance(spec, dict) else dict(opt)
+        box = spec['bbox'] if isinstance(spec, dict) else spec
+        if args.stride:
+            ropt['stride'] = args.stride
+        pressure = pressure_levels(ropt.get('pressure'), lut_all)
+        lut = lut_all.sel(pressure=pressure)
+        n_jobs = ropt.get('n_jobs') or NCPUS
+        log(f"{name}: {len(pressure)} pressure levels {pressure[0]:g}-{pressure[-1]:g} dbar, stride "
+            f"{ropt.get('stride', 1)}, velocities {ropt.get('velocities')}, {n_jobs} days in parallel")
         outdir = os.path.join(cfg['dirs']['processed'], 'products', name)
         os.makedirs(outdir, exist_ok=True)
         for m in months:
             a, b = max(m, pd.Timestamp(start)), min(m + pd.offsets.MonthEnd(0), pd.Timestamp(end))
             days = [f"{d:%Y-%m-%d}" for d in pd.date_range(a, b, freq='D')]
             with timed(f"{name} {box} {m:%Y-%m}: {len(days)} days"):
-                res = Parallel(n_jobs=min(NCPUS, len(days)))(
-                    delayed(one_day)(cfg, lut, box, d, opt, bathy) for d in days)
+                res = Parallel(n_jobs=min(n_jobs, len(days)))(
+                    delayed(one_day)(cfg, lut, box, d, ropt, bathy) for d in days)
                 ds = xr.concat(res, 'time', data_vars='minimal', coords='minimal', compat='override')
                 ds.attrs.update(region=name, bbox_west_east_south_north=str(list(box)), version=cfg['version'],
                                 created=f"{pd.Timestamp.now(tz='UTC'):%Y-%m-%dT%H:%M:%SZ}")

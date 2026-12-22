@@ -118,8 +118,8 @@ def save_month(outdir, month, ds, lut, mean, mld, p, fnames):
 
 
 def save_profiles(outdir, month, meta, inside, models, CT, SA, p, bins=(0, 100, 500, 1500)):
-    """Per profile: position, time, inside the domain, and rms misfit per model, variable and pressure bin:
-    profiles_<month>.nc."""
+    """Per profile: position, time, inside the domain, rms misfit per model, variable and pressure bin, and the
+    observed and modelled CT, SA on the product levels (for residuals per level): profiles_<month>.nc."""
     out = xr.Dataset({c: ('profile', meta[c].values) for c in ('time', 'longitude', 'latitude')},
                      attrs=dict(month=month, description='rms misfit (model - observed) per profile and pressure bin'))
     out['source'] = ('profile', meta.source.values.astype(str))
@@ -136,7 +136,13 @@ def save_profiles(outdir, month, meta, inside, models, CT, SA, p, bins=(0, 100, 
                 with np.errstate(all='ignore'):
                     r[:, mi, bi] = np.sqrt(np.nanmean(e[:, k] ** 2, axis=1))
         out[f'rms_{v}'] = (('profile', 'model', 'pbin'), r, dict(units='degC' if v == 'CT' else 'g/kg'))
-    out.to_netcdf(os.path.join(outdir, f'profiles_{month}.nc'))
+        unit = 'degC' if v == 'CT' else 'g kg-1'
+        out[f'{v}_obs'] = (('profile', 'pressure'), obs.astype('float32'), dict(units=unit, long_name=f'observed {v}'))
+        out[f'{v}_model'] = (('model', 'profile', 'pressure'), np.stack([np.asarray(mv[vi], 'float32')
+                             for mv in models.values()]), dict(units=unit, long_name=f'{v} of each model at the profile'))
+    out = out.assign_coords(pressure=('pressure', p, dict(units='dbar', positive='down')))
+    enc = {v: {'zlib': True, 'complevel': 1} for v in out.data_vars if out[v].ndim > 1}
+    out.to_netcdf(os.path.join(outdir, f'profiles_{month}.nc'), encoding=enc)
 
 
 def main():
@@ -147,6 +153,7 @@ def main():
     header(f"Southern Ocean GEM | step 05: evaluate {region} {month} | version {cfg['version']}")
     print_config(cfg, ['evaluate'])
     box = cfg['product']['regions'][region]
+    box = box['bbox'] if isinstance(box, dict) else box               # a region with its own options
     pdir = os.path.join(cfg['dirs']['processed'], 'products', region)
     outdir = os.path.join(pdir, f'evaluation_{month}')
     rep = Report(os.path.join(outdir, 'report.md'))

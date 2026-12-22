@@ -1,5 +1,5 @@
 """
-Step 03: validation report of the GEM (docs/seasonal-gem.md, "Validation report").
+Step 03: validation report of the GEM (docs/time-varying-gem.md, "Validation").
 
 Input:  interim/<version>/profiles.nc, gem_index.nc (step 02), processed/<version>/sogem_lut.nc (step 02)
 Output: processed/<version>/validation/report.md + figures (*.png) + tables (*.csv)

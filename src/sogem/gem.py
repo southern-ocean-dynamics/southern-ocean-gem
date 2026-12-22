@@ -1,7 +1,7 @@
 """
 GEM fit and lookup table: CT, SA(p, D[, doy, year]) per longitude window.
 
-Model per pressure level (docs/seasonal-gem.md):
+Model per pressure level (docs/time-varying-gem.md):
 
     X(p, D, t) = mean(p, D) + Σ_k [cos_k(p, D) cos(2πk doy/365.25) + sin_k(p, D) sin(...)] + trend(p, D)·(year − ref)/10
 
